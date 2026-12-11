@@ -27,7 +27,7 @@ Common problems when installing codeo, running a workflow, using containers or `
 ### Role-guard or edit-guard refusal
 
 - **Symptom:** A skill stops with `/codeo:<skill> can't run here:` or names a different checkout, or Claude Code refuses an Edit/Write/git write in a checkout whose role is `home`, `stale:?`, or `stray`.
-- **Cause:** Projects with containers install a role guard and the plugin's edit guard. Home skills (`/codeo:issue`, `/codeo:init`, `/codeo:triage`, `/codeo:cleanup`, `/codeo:wiki`) belong in a home checkout (`<codename>-home` on the base branch); issue skills (`/codeo:plan`, `/codeo:implement`, `/codeo:qc`, `/codeo:close`) belong in the issue's checkout.
+- **Cause:** Projects with containers install a role guard and the plugin's edit guard. Home skills (`/codeo:issue`, `/codeo:init`, `/codeo:triage`, `/codeo:cleanup`, and `/codeo:wiki` once the project has added its role-guard overlay) belong in a home checkout (`<codename>-home` on the base branch); issue skills (`/codeo:plan`, `/codeo:implement`, `/codeo:qc`, `/codeo:close`) belong in the issue's checkout.
 - **Fix:**
   - Run the skill in the checkout named by the message (nothing you say in chat lifts a role-guard refusal).
   - If a `<codename>-home` clone reads as `stray`, make sure `jq` is installed.
@@ -95,6 +95,8 @@ Common problems when installing codeo, running a workflow, using containers or `
 
 - **`cannot tell who you are: gh could not answer`**
   Run `gh auth login` on the host (not inside the container). On a macOS host reached over SSH, run `gh auth login --insecure-storage` so `gh` does not depend on the locked login keychain.
+- **`track: could not update tracking comment <id> on #<N>`**
+  The `gh` token is a fine-grained token without permission to write issue comments. Grant it **Issues: Read and write** on the repository, or sign in with a classic token (`gh auth login`, using `--insecure-storage` over SSH), then add the rows printed by the message by hand.
 - **Container or volume belongs to another owner, another repo, or has no owner label**
   Let the owner run the command, or pass `--override "<words>"` on `codeo rm`, `codeo shell`, or `codeo issue` (the words are logged in the issue's tracking comment; `--override` is not available for `codeo home`, `--sandbox`, or unowned containers). For unowned containers or volumes (created by VS Code or before owner labels existed), inspect with `docker inspect` / `docker volume inspect` and remove manually with `docker rm` / `docker volume rm`.
 - **Volume not reused (`belongs to <owner>` or `has no owner record`)**
@@ -113,7 +115,7 @@ Common problems when installing codeo, running a workflow, using containers or `
 
 ---
 
-## Second reviewer (`agy`) and wiki issues
+## `agy` (reviews, context map, spec tests) and wiki issues
 
 ### When `agy` does not run
 
@@ -123,10 +125,15 @@ Common problems when installing codeo, running a workflow, using containers or `
 | `not signed in` | 11 | Run `agy` once in a terminal (the container shell in a container), complete sign-in, and answer *retry*. Note that a dev container rebuild signs `agy` out because `~/.gemini` is not on a volume. |
 | `timed out` | 12 | Retry, raise `review.agy.timeout` (default 600s), ask for a smaller review, or set `review.agy.repoContext` to `false`. |
 | `agy error` | 13 | Read `agy`'s message. For an unknown model, set `review.agy.model` to a model from `agy models`. |
-| `unusable output` | 14 | Retry, or try a different `review.agy.model`. |
-| `refused input` | 15 | A file is under `.codeo/`, named like a dossier, or has a dossier header line. Remove that text from the input (retrying will not fix it). |
+| `unusable output` | 14 | Retry, or try a different `review.agy.model`. (Also returned if a context map is empty or over 30,000 characters, spec tests have no files or exceed 20 files / 100,000 bytes, or wiki pages are malformed.) |
+| `refused input` | 15 | A file is under `.codeo/`, named like a dossier, has a dossier header line, or (for `agy tests`) lies inside a git work tree. Fix the input (retrying will not fix it). |
 
-In `/codeo:qc` with `agy` alone, a round never passes without an independent review (choose *switch to Claude* or *stop*). With `agy & claude`, or in `plan`, `issue`, and `triage`, you can continue without `agy`.
+In `/codeo:qc` with `agy` alone, a round never passes without an independent review (choose *switch to Claude* or *stop*). With `agy & claude`, or in `plan`, `issue`, `triage`, `init` (`agy map`), and `implement` (`agy tests`), you can continue without `agy` (a failure or decline never fails `init` or `implement`).
+
+### Spec tests refused (`codeo: spec tests refused — <path>: <why>`)
+
+- **Cause:** After `agy tests`, `spec-tests.sh` refused to stage or land `agy`'s files because a path is invalid (absolute, starts with `-`, contains `..`, `.git`, `.codeo`, `.gitignore`, `.gitattributes`, or `.gitmodules`, already exists, goes through a symlink, has empty content, or matches no suite's `paths` glob in `.codeo/config.json`), or because the answer had no files, more than 20 files, or more than 100,000 bytes of content. Nothing is changed in the repository.
+- **Fix:** For `outside every suite path` or `(none)`, add or update `suites[].paths` in `.codeo/config.json` (see [[Configuration]]). For `file already exists`, move or remove the file or ask for another path. Otherwise retry, write the tests by hand, or choose *go on without the tests*.
 
 ### Wiki publishing issues
 
@@ -167,7 +174,7 @@ In `/codeo:qc` with `agy` alone, a round never passes without an independent rev
 
 - **`priority-labels`** *(when `issue.priority` is `true`)* — Checks that all four `priority:` labels exist; run the creation commands printed if any are missing.
 - **`containers`** *(when container/sandbox scripts exist)* — Checks that managed scripts match the plugin's templates and that `plugin.repo` and `plugin.ref` are set. Refresh `older`, `missing`, or `edited` files with `bash <plugin>/scripts/containers.sh --force` (review diffs of edited files first). If a script is `newer`, update `plugin.ref` and your plugin instead of running `--force`.
-- **`agy`** *(informational, always `ok`)* — Reports whether `review.agy.command` is installed, whether `agy` is signed in, and warns if `review.agy.model` is a Claude model.
+- **`agy`** *(informational, always `ok`, when `review.agy.command` is found or any `review.agy.*` key is set)* — Reports whether `review.agy.command` is installed, whether `agy` is signed in, and warns if `review.agy.model` is a Claude model.
 - **`wiki`** *(informational, always `ok`, when `wiki.publish` is `true`)* — Reports whether `<repo>.wiki.git` is reachable, needs a first page saved in GitHub's wiki editor, or needs `gh auth setup-git`.
 - **`tools`** *(inside a dev container when `tools` is set)* — Verifies every listed command name resolves on `PATH`; install missing tools in the Project toolchain section of `.devcontainer/Dockerfile` and rebuild, or remove them from `tools`.
 - **`image`** *(inside a non-sandbox dev container)* — Compares the image's Dockerfile hash with the clone's `.devcontainer/Dockerfile`; push Dockerfile changes and run `codeo home --rebuild` or `codeo issue <N> --container --rebuild` on the host if they differ.

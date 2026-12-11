@@ -92,7 +92,8 @@ A project's codeo settings live in **`.codeo/config.json`**, committed to your r
 | `review.agy.model` | No | `agy`'s own default | Model name for `agy` (from `agy models`). Choose a non-Claude model for an independent review. |
 | `review.agy.effort` | No | `agy`'s own default | Effort level for `agy`: `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `review.agy.timeout` | No | `600` | Maximum seconds `agy` may run before being stopped (JSON number, not a quoted string). |
-| `review.agy.repoContext` | No | `false` | JSON boolean. When `true`, sends a copy of the committed `HEAD` tree (without `.codeo/`, symlinks, or dossier-shaped files) to `agy` (and therefore to Google) after asking your explicit yes. Never used by `/codeo:wiki`. |
+| `review.agy.repoContext` | No | `false` | JSON boolean. When `true`, sends a copy of the committed `HEAD` tree (without `.codeo/`, symlinks, or dossier-shaped files) to `agy` (and therefore to Google) after asking your explicit yes. Never used by `/codeo:wiki` or `agy tests` (`agy map` always sends the committed tree). |
+| `review.agy.mapRepos` | No | `[]` | JSON list of local git repository roots (besides this one) that `agy map` exports at their committed `HEAD` (without `.codeo/`, symlinks, or dossier-shaped files) and sends to Google. Never turns the role on, and no other point sends them. Each entry must be a git repository root with at least one commit (not this repository or another worktree of it), with unique directory names; at `/codeo:init`, entries must be absolute paths (relative entries are skipped). |
 | `ci.requiredChecks` | No | `["tests", "qc-verdict"]` | Status checks that `/codeo:doctor` expects on the base branch's ruleset. `qc-verdict` must be pinned to GitHub Actions (integration id `15368`), and every other required check must be pinned to an integration id. With a single collaborator, give the repository admin role a `pull_request`-mode bypass on the pull-request rule so the owner is not locked out. |
 
 ---
@@ -147,7 +148,7 @@ Projects can tailor skill behavior without editing the plugin by creating overla
 
 Common extension points you can set:
 
-- **`role-guard`** (on `issue`, `init`, `plan`, `implement`, `qc`, `close`, `triage`, `cleanup`, `wiki`) — restricts each skill to the right checkout (automatically seeded by `/codeo:setup --containers`).
+- **`role-guard`** (on `issue`, `init`, `plan`, `implement`, `qc`, `close`, `triage`, `cleanup`, `wiki`) — restricts each skill to the right checkout (`/codeo:setup --containers` seeds overlays for eight of them, all except `wiki`; add a `## role-guard` section to `.codeo/overlays/wiki.md` to guard `/codeo:wiki` too).
 - **`issue/start-section`** — customizes the "How to start this issue" section appended to filed issues (uses `<N>` as the issue-number placeholder).
 - **`plan/plan-shape`** and **`plan/proof-of-done`** — sets project-specific plan structure and per-task verification rules.
 - **`plan/wiki-rules`**, **`implement/wiki-rules`**, and **`qc/wiki-rules`** — specifies project documentation conventions and diagram rules.
@@ -178,12 +179,13 @@ Most users never need to change these, but they are available when needed:
 | `CODEO_HOME` | `~/<codename>` | Directory where the `codeo` host command stores its scripts and sandbox clones. |
 | `CODEO_HOME_CLONE` | Current directory (if home role) | Path to your `<codename>-home` host clone for `codeo go` and `codeo done`. |
 | `CODEO_HOME_EDITS` | Unset | Set to `allow` before starting Claude Code (or in `.claude/settings.local.json`) to turn off the edit guard in a home or stray checkout for that session. |
+| `CODEO_HOST_RECORD` | `$HOME/.codeo-host` | Path to the host snapshot record read by `/codeo:meta` and the workflow clock. |
 | `CODEO_MACHINE` | Container volume, sandbox, web session id, or hostname | Separates live signals and lease checkout labels when two checkouts share a host or volume name. |
 | `CODEO_GITHUB_LOGIN` | Unset | Used only in hosted web sessions where `gh` cannot resolve your login via `GET /user` (treated as unverified and requires confirmation). |
 | `CODEO_SERVE_PORT` | `22` | `sshd` port the home container connects to for the host service. |
 | `CODEO_SERVE_HOME` | `CODEO_HOME` (else `~/<codename>`) | Directory holding `serve.conf` and `pool.conf` on the host. |
 | `CODEO_SERVE_DIR` | `~/.config/codeo-serve` | Directory inside the home container holding host-service config and keys. |
 | `CODEO_POOL_STATE` | `/workspaces/.codeo-pool` | Cursor file in the home container tracking the last-used pool host. |
-| `CODEO_POOL_TIMEOUT` | `20` | Seconds to wait for a pool host's Docker daemon to answer. |
+| `CODEO_POOL_TIMEOUT` | `20` | Seconds to wait for a pool host's Docker daemon or status/ping lookup to answer. |
 | `CODEO_LEASE_GRACE_SECONDS` | `3600` | Seconds a queued waiter keeps right of way after a lease frees. |
 | `CODEO_LEASE_STALE_SECONDS` | `86400` | Seconds a holder must be quiet before another engineer can steal a lease. |

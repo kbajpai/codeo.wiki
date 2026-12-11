@@ -2,7 +2,7 @@ This guide walks through installing codeo, setting up a project, running your fi
 
 ## 1. Prerequisites
 
-Install these tools before running the codeo installer (`install.sh` checks all five and reports anything missing or too old, but does not install them for you):
+Install these tools before running the codeo installer (`install.sh` checks `bash`, `jq`, `git`, `gh`, and `claude` and reports anything missing or too old, but does not install them for you):
 
 | Tool | Needed for | macOS | Linux and WSL2 |
 |---|---|---|---|
@@ -57,7 +57,7 @@ Restart any open Claude Code sessions so the plugins and `/codeo:` commands load
 
 - **Update codeo:** Read `CHANGELOG.md` first, then run `install.sh` again. Because one machine holds one codeo version, replacing it uninstalls project-scope and local-scope copies on the machine and prints a `claude plugin install codeo@codeo --scope project` (or `--scope local`) command to restore each without modifying `.claude/settings.json`.
 - **Update superpowers:** `install.sh` leaves an already-installed `superpowers` alone. Update it with `claude plugin update superpowers@superpowers-marketplace` and restart Claude Code.
-- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
+- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). If you set up the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>`) and run `codeo serve uninstall` before deleting `~/.local/bin/codeo`, `~/<codename>`, the man page, and the shell completions. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
 
 ---
 
@@ -103,7 +103,7 @@ See [[Configuration]] for all available keys, including GitHub Projects boards, 
 /codeo:doctor
 ```
 
-`/codeo:doctor` runs all checks in one pass and reports every failure. On a brand-new repository, the `ruleset*` checks are expected to fail until your base branch has branch protection / rulesets requiring pull requests, reviews, `CODEOWNERS`, required status checks (`tests` and `qc-verdict`, or your own `ci.requiredChecks`), and protected issue-branch prefixes. Fix what it reports (see [[Troubleshooting]]) and rerun until clean.
+`/codeo:doctor` runs all checks in one pass and reports every failure. On a brand-new repository, the `ruleset*` checks (and `plugin-allow` in a project that pins the plugin) are expected to fail until your base branch has branch protection / rulesets requiring pull requests, reviews, `CODEOWNERS`, required status checks (`tests` and `qc-verdict`, or your own `ci.requiredChecks`), and protected issue-branch prefixes, and `.codeo/config.json` is on the default branch. Fix what it reports (see [[Troubleshooting]]) and rerun until clean.
 
 ### Step 4: Commit the setup
 
@@ -113,7 +113,7 @@ Commit `.codeo/` and `docs/plans/` to your base branch so everyone on the projec
 
 ## 4. Run your first workflow
 
-Each step owns one dossier file under `.codeo/<N>/` and ends with a three-part closing block:
+Each step owns one dossier file under `.codeo/<N>/` and ends with a three-part closing block (above it, the five work steps — `init`, `plan`, `implement`, `qc`, and `close` — print a wall-time performance table and a token table for that run):
 
 ```text
 ---
@@ -142,7 +142,7 @@ If your project uses a board, mark the issue **Ready** first (run `/codeo:triage
 /codeo:init #<N>
 ```
 
-codeo verifies your GitHub identity, atomically claims the issue (`codeo-claim/<N>`) and pushes the new branch (`<type>/<N>-<slug>`) with `.codeo/<N>/init.md` and `issue.md`, assigns you, moves the board card to **In progress**, and takes the workflow lock (`.codeo/active`). In a plain project without a role guard, it switches to the new branch and hands off to `/codeo:plan` in the same session.
+codeo verifies your GitHub identity, atomically claims the issue (`codeo-claim/<N>`) and pushes the new branch (`<type>/<N>-<slug>`) with `.codeo/<N>/init.md` and `issue.md`, assigns you, moves the board card to **In progress**, and takes the workflow lock (`.codeo/active`). Add `agy map` if you want `agy` to write an editable `## Context map` section into `init.md` after you confirm the files and bytes to send (see [[Skills]]). In a plain project without a role guard, it switches to the new branch and hands off to `/codeo:plan` in the same session.
 
 ### Step 3: Design and plan (`/codeo:plan`)
 
@@ -158,7 +158,7 @@ codeo explores the codebase and writes any design questions into `.codeo/<N>/pla
 /codeo:implement
 ```
 
-codeo merges the latest base branch into your issue branch, executes the committed plan task by task (committing each task), updates any documentation pages the plan names, takes the shared environment lease and deploys if configured and needed, builds your configured suites, and hands off to `/codeo:qc`.
+codeo merges the latest base branch into your issue branch, executes the committed plan task by task (committing each task), updates any documentation pages the plan names, takes the shared environment lease and deploys if configured and needed, builds your configured suites, and hands off to `/codeo:qc`. Add `agy tests` if you want `agy` to stage blind spec tests from the acceptance criteria and plan for your approval before task execution begins (see [[Skills]]).
 
 ### Step 5: Quality check (`/codeo:qc`)
 
@@ -176,7 +176,7 @@ codeo merges the latest base branch, builds and runs the configured test suites,
 
 On the first run, `/codeo:close` archives `.codeo/<N>/` to `.codeo/done/<N>/`, pushes it, opens the pull request, and moves the board card to **In review**.
 
-Review and merge the pull request on GitHub (codeo never merges for you), then run `/codeo:close` again (or accept its background watch where offered). If review feedback, a merge conflict, or base-branch changes to graded files come up, `/codeo:close` sends the work back through `/codeo:implement` and `/codeo:qc`. Once the merge is verified, it asks whether to delete the remote branch, cleans up your leftover live-signal branches and `codeo-claim/<N>`, releases leases, moves the card to **Done**, and removes `.codeo/active`.
+Review and merge the pull request on GitHub (codeo never merges for you), then run `/codeo:close` again (or accept its background watch where offered; background watch is not offered in a hosted web session). If review feedback, a merge conflict, or base-branch changes to graded files come up, `/codeo:close` sends the work back through `/codeo:implement` and `/codeo:qc`. Once the merge is verified, it asks whether to delete the remote branch, cleans up your leftover live-signal branches and `codeo-claim/<N>`, releases leases, moves the card to **Done**, posts the workflow total comment on the issue, and removes `.codeo/active`.
 
 To park an unfinished workflow instead of closing it, run `/codeo:close --stash`. After a merge, run `/codeo:triage` to review any loose ends.
 
@@ -238,7 +238,7 @@ With the optional host service, `/codeo:init` run inside the home container star
 
 1. Run `codeo update` on the host so you have the latest scripts (in an adopted project, first refresh managed files with `bash <plugin>/scripts/containers.sh --force` and push to the base branch).
 2. Ensure `openssh-client` is in `.devcontainer/Dockerfile`, pull the base branch, and run `codeo home --rebuild`.
-3. Ensure `sshd` is running and reachable from containers (turn on **Remote Login** on macOS; on WSL2 run `sshd` and the container engine inside the distribution — starting containers from the home container is verified on Linux and, through a pool, on macOS, not on WSL2).
+3. Ensure `sshd` is running and reachable from containers (turn on **Remote Login** on macOS; on WSL2 run `sshd` and the container engine inside the distribution — WSL1 is not supported, and starting containers from the home container is verified on Linux and, through a pool, on macOS, not on WSL2).
 4. Run `codeo serve install` and `codeo serve check` on the host.
 5. Verify `gh auth status` works in an `ssh` login shell to the host. If `gh` stores its token in a keyring that `sshd` cannot read, run `gh auth login --insecure-storage` on the host (note that this stores the token in plain text in `gh`'s hosts file).
 6. Pull the base branch inside the home container's clone (and if upgrading an existing `.codeo/overlays/init.md` seed file, update it with the host-service section).

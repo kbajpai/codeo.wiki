@@ -12,12 +12,12 @@ codeo provides 12 slash commands (`/codeo:<skill>`) in Claude Code: six pipeline
 | `/codeo:close` | Pipeline | Issue checkout | Archive dossier, open PR, handle review, verify merge, clean up |
 | `/codeo:triage` | Maintenance | Home checkout | Collect loose ends, file issues, and mark issues Ready |
 | `/codeo:cleanup` | Maintenance | Home checkout | Prove finished issues and print host container-removal commands |
-| `/codeo:wiki` | Maintenance | Home checkout (or close checkout at merge) | Generate and publish the user-facing GitHub Wiki with `agy` |
+| `/codeo:wiki` | Maintenance | Home checkout (when guarded; or close checkout at merge) | Generate and publish the user-facing GitHub Wiki with `agy` |
 | `/codeo:setup` | Standalone | Anywhere | Create `.codeo/config.json`, `docs/plans/`, and optional containers |
 | `/codeo:doctor` | Standalone | Anywhere | Check that codeo and the repository are configured properly |
 | `/codeo:meta` | Standalone | Anywhere | Display the host-machine snapshot for a container or sandbox |
 
-*(Projects set up with plain `/codeo:setup` have no role guard, so all skills run in the same checkout. Projects using `--containers` and a role guard separate home-checkout skills from issue-checkout skills. Every skill ends with a three-part closing block naming the exact next command to run.)*
+*(Projects set up with plain `/codeo:setup` have no role guard, so all skills run in the same checkout. Projects using `--containers` and a role guard separate home-checkout skills from issue-checkout skills. Every skill ends with a three-part closing block naming the exact next command to run, and the five work steps — `init`, `plan`, `implement`, `qc`, and `close` — print wall-time and token tables right above that block.)*
 
 ---
 
@@ -46,6 +46,7 @@ The six pipeline skills run in order for one issue. `/codeo:init` binds a checko
 - Adopts `.codeo/intake/<N>/issue.md` (if present), writes `.codeo/<N>/init.md` with the acceptance criteria copied verbatim, assigns you on GitHub, moves the board card to **In progress**, and prints any leases currently held or waited on by other issues.
 - Takes the workflow lock (`.codeo/active`) in the local checkout (or hands off to the issue's container when a container host workflow is configured).
 - Passing `--approved` (used by `codeo go`) approves the init review gate in advance, though open questions or stops still halt the run.
+- Supports an optional context map from `agy` when you include `agy map` in your prompt: after pushing the branch, it shows the files and bytes to send and waits for your explicit yes, then writes an editable `## Context map` section into `init.md` (treated as data, not instructions). A decline or failure never delays or fails `/codeo:init`.
 
 ### `/codeo:plan`
 
@@ -67,6 +68,7 @@ The six pipeline skills run in order for one issue. `/codeo:init` binds a checko
 - Executes the committed plan task by task through the plan's `superpowers` execution skill (`executing-plans` or `subagent-driven-development`), committing each task and updating documentation pages named in the plan.
 - Takes the shared environment lease and runs the configured deploy hook when a task needs the shared environment (never releases the lease itself; records a wait if another issue holds it).
 - Runs the build command of each configured suite and hands off to `/codeo:qc`. Does not run the full test suites or grade its own work. If the plan turns out to be wrong or stale, it stops and recommends re-running `/codeo:plan` instead of silently deviating.
+- Supports optional blind spec tests from `agy` when you include `agy tests` in your prompt: before the first task, it shows the files and bytes to send (acceptance criteria, approved plan, and suite conventions — never implementation files) and waits for your explicit yes, then shows the staged diff and lands the test files only after you approve all or selected files. A decline or failure never fails `/codeo:implement`.
 
 ### `/codeo:qc`
 
@@ -90,8 +92,8 @@ The six pipeline skills run in order for one issue. `/codeo:init` binds a checko
 - Runs in resumable phases based on actual state (lock, dossier location, and GitHub PR state), so it is safe to run again at any time.
 - **Opening the PR:** Archives `.codeo/<N>/` to `.codeo/done/<N>/` and pushes it, opens the pull request, records the PR in `close.md`, and moves the board card to **In review**.
 - **Waiting for merge:** Never merges or approves the PR itself. On re-runs before merge, checks for review feedback, conflicts with the base branch, or base-branch changes to files QC already graded (`— base moved`); if any apply, it un-archives the dossier, moves the card to **In progress**, and sends the branch back to `/codeo:implement`. If the branch is simply behind with no conflict and no graded files changed on base, it pushes a clean merge of `origin/<base>`.
-- **After you merge:** Verifies the merge on GitHub, optionally offers to refresh the wiki (when `wiki.publish` is `true` and docs changed), asks once before deleting the remote branch, sweeps your leftover `codeo-live/` branches, deletes `codeo-claim/<N>`, releases every lease, moves the card to **Done**, and deletes `.codeo/active`.
-- **Stashing and abandoning:** `/codeo:close --stash` parks the workflow, releases leases and the lock, unassigns you, keeps the claim ref, and moves the card back to **Ready**. If a PR is closed unmerged, `/codeo:close` asks whether to reopen, stash, or abandon (abandoning releases the claim and leases, unassigns you, and moves the card to **Backlog**).
+- **After you merge:** Verifies the merge on GitHub, optionally offers to refresh the wiki (when `wiki.publish` is `true` and docs changed), asks once before deleting the remote branch, sweeps your leftover `codeo-live/` branches, deletes `codeo-claim/<N>`, releases every lease, moves the card to **Done**, posts the workflow total comment (per-step and total wall-time buckets, tokens, and machine label) on the issue, and deletes `.codeo/active`.
+- **Stashing and abandoning:** `/codeo:close --stash` parks the workflow, releases leases and the lock, unassigns you, keeps the claim ref, moves the card back to **Ready**, and posts the workflow total comment. If a PR is closed unmerged, `/codeo:close` asks whether to reopen, stash, or abandon (abandoning releases the claim and leases, unassigns you, moves the card to **Backlog**, and posts the workflow total comment).
 
 ---
 
@@ -154,13 +156,15 @@ These run anywhere and never take or require a workflow lock.
 
 ---
 
-## Requesting a second reviewer with `agy`
+## Using `agy` (second reviewer, context map, and spec tests)
 
-Four skills support optional reviews from `agy` (the Antigravity CLI): **`/codeo:qc`**, **`/codeo:plan`**, **`/codeo:issue`**, and **`/codeo:triage`**.
+Four skills support optional reviews from `agy` (the Antigravity CLI): **`/codeo:qc`**, **`/codeo:plan`**, **`/codeo:issue`**, and **`/codeo:triage`**. Two more skills each have one dedicated `agy` role: **`/codeo:init`** (`agy map`) and **`/codeo:implement`** (`agy tests`).
 
-- **How to turn it on:** Include `agy`, `agy & claude`, `agy and claude`, or `both` in your invocation (for example, `/codeo:qc agy & claude`). No configuration setting enables `agy` automatically — only your words in that run do (and for `/codeo:wiki`, your explicit yes at the offer).
-- **What changes:**
+- **How to turn on a review:** Include `agy`, `agy & claude`, `agy and claude`, or `both` in your invocation (for example, `/codeo:qc agy & claude`). No configuration setting enables `agy` automatically — only your words in that run do (and for `/codeo:wiki`, your explicit yes at the offer).
   - In **`/codeo:qc`**, `agy` runs instead of Claude's code reviewer; `agy & claude` (or `agy and claude` / `both`) runs both reviewers independently on the same criteria and diff and reports each under its own label without merging or ranking them.
   - In **`/codeo:plan`**, **`/codeo:issue`**, and **`/codeo:triage`**, Claude still drafts as usual and `agy` provides an advisory review shown alongside the draft or items.
-  - Skills with no review point (`init`, `implement`, `close`, `cleanup`, `setup`, `doctor`, `meta`) stop with a one-line message if given an `agy` cue.
-- **Privacy and sign-in:** Before calling `agy`, codeo prints every file and byte count that will be sent to Google and never passes `.codeo/` dossier files. `agy` runs in plan mode from a temporary scratch directory (note that `agy` runs as your OS user and is not kernel-confined to that directory). Sign in once by running `agy` in a terminal; in the dev container, `~/.gemini` is not stored on a persistent volume, so a container rebuild signs `agy` out. See [[Configuration]] for `review.agy.*` settings and [[Troubleshooting]] if `agy` does not run.
+- **How to turn on a role beyond review:**
+  - **`/codeo:init` with `agy map`:** Sends the new branch's committed tree, each repository listed in `review.agy.mapRepos` (entries must be absolute paths at init), and the issue's title and body — only after showing the manifest and getting your explicit yes. Writes `agy`'s notes into `.codeo/<N>/init.md` as `## Context map` (treated as data, not instructions). Any other `agy` wording at `/codeo:init` stops with a one-line message.
+  - **`/codeo:implement` with `agy tests`:** Sends only the acceptance criteria, the approved plan, and suite conventions (suite names, test commands, `paths` globs, and file names under those globs — never file contents, implementation files, dossiers, or a repository copy) after showing the manifest and getting your explicit yes. Stages the returned files as a diff and lands them (unstaged) only after you approve all or selected files; landed tests are changed, weakened, or deleted only on your word, and `/codeo:qc` grades them like any other test. Any other `agy` wording at `/codeo:implement` stops with a one-line message.
+- **Other skills:** Skills with no `agy` review point or role (`close`, `cleanup`, `setup`, `doctor`, `meta`) stop with a one-line message if given an `agy` cue.
+- **Privacy and sign-in:** Before calling `agy`, codeo prints every file and byte count that will be sent to Google and never passes `.codeo/` dossier files. `review.agy.repoContext` is never used by `/codeo:wiki` or `agy tests`, while `agy map` always sends the committed tree. `agy` runs in plan mode from a temporary scratch directory (note that `agy` runs as your OS user and is not kernel-confined to that directory). Sign in once by running `agy` in a terminal; in the dev container, `~/.gemini` is not stored on a persistent volume, so a container rebuild signs `agy` out. See [[Configuration]] for `review.agy.*` settings and [[Troubleshooting]] if `agy` does not run.

@@ -9,9 +9,9 @@ Welcome to the codeo wiki!
 codeo is designed for engineers and teams using Claude Code who track their work in GitHub issues and want a clear, repeatable workflow:
 
 - **Written decisions at every step.** Each step owns one dossier file under `.codeo/<N>/` (where `<N>` is the issue number). When the work is ready to merge, `/codeo:close` archives the folder to `.codeo/done/<N>/` so the record lands on your base branch with the pull request.
-- **Resumable by design.** Every step ends with the same three-part closing block showing what was done, the next goal, and the exact command to run next. If a session stops midway, run the same step again and it picks up from its dossier and GitHub.
+- **Resumable by design.** Every step ends with the same three-part closing block showing what was done, the next goal, and the exact command to run next. The five work steps (`init`, `plan`, `implement`, `qc`, and `close`) also print wall-time and token tables above that block, and `/codeo:close` posts the workflow total on the issue. If a session stops midway, run the same step again and it picks up from its dossier and GitHub.
 - **Safe for parallel work.** Several engineers can work in the same repository at the same time. Each issue has one owner (checked at every step), an atomic claim ref (`codeo-claim/<N>`) prevents two people from starting the same issue, plans check for overlapping file footprints against other workflows in flight, and exclusive resources use a lease queue.
-- **Optional isolation and review.** Projects can run plain local checkouts or adopt codeo's dev containers and `sbx` sandboxes with a host `codeo` command. You can also ask `agy` (the Antigravity CLI) to act as an optional second reviewer alongside or instead of Claude.
+- **Optional isolation and `agy` support.** Projects can run plain local checkouts or adopt codeo's dev containers and `sbx` sandboxes with a host `codeo` command. On request, `agy` (the Antigravity CLI) can act as an optional second reviewer alongside or instead of Claude, write a context map at `/codeo:init`, stage blind spec tests at `/codeo:implement`, or generate the project's GitHub Wiki.
 
 ## How the workflow works
 
@@ -31,11 +31,11 @@ flowchart LR
 ```
 
 1. **`/codeo:issue`** turns an idea, bug report, or finding into a well-formed GitHub issue through a short Q&A.
-2. **`/codeo:init`** claims the issue on GitHub, cuts and pushes the branch with its dossier, and locks the checkout to that issue.
+2. **`/codeo:init`** claims the issue on GitHub, cuts and pushes the branch with its dossier, optionally adds a context map from `agy`, and locks the checkout to that issue.
 3. **`/codeo:plan`** explores the codebase, asks clarifying questions, checks for overlaps with other work in flight, and writes a reviewed plan or reference doc.
-4. **`/codeo:implement`** builds the approved plan task by task, commits each task, and confirms the configured suites build.
+4. **`/codeo:implement`** builds the approved plan task by task, optionally stages blind spec tests from `agy`, commits each task, and confirms the configured suites build.
 5. **`/codeo:qc`** runs builds and test suites, checks acceptance criteria, invariants, and docs, runs an independent code review, and routes the work forward or back without editing code itself.
-6. **`/codeo:close`** archives the dossier, opens the pull request, routes review feedback or conflicts back if needed, verifies your merge on GitHub, cleans up, and releases the lock.
+6. **`/codeo:close`** archives the dossier, opens the pull request, routes review feedback, conflicts, or moved-base changes back if needed, verifies your merge on GitHub, posts the workflow total, cleans up, and releases the lock.
 
 ## Requirements at a glance
 
@@ -53,6 +53,6 @@ If you also want to run dev containers or sandboxes with the host `codeo` comman
 ## Where to start
 
 - **[[Getting-started]]** — Install codeo, set up your project with `/codeo:setup` and `/codeo:doctor`, run your first six-step workflow, and optionally adopt dev containers or sandboxes.
-- **[[Skills]]** — See what every `/codeo:` skill does, when to use it, and how to request a second review with `agy`.
+- **[[Skills]]** — See what every `/codeo:` skill does, when to use it, and how to use `agy` for reviews, context maps, and blind spec tests.
 - **[[Configuration]]** — Learn what settings you can change in `.codeo/config.json`, how project overlays work, and which environment variables exist.
 - **[[Troubleshooting]]** — Find plain-language fixes for workflow stops, `/codeo:doctor` checks, container issues, `agy` errors, and install problems.
