@@ -18,7 +18,9 @@ Common problems when installing codeo, running a workflow, using containers or `
   security -v unlock-keychain ~/Library/Keychains/login.keychain-db
   ```
 - **Container image build fails or builds the wrong files**
-  Check `alias` and your environment for a leftover `CODEO_CONTEXT` pointing at an old or deleted clone, and run `unset CODEO_CONTEXT`.
+  Check `alias` and your environment for a leftover `CODEO_CONTEXT` pointing at an old or deleted clone, and run `unset CODEO_CONTEXT`. If the build stops with a `sha256sum`/`sha512sum` mismatch, a `gh keyring: fingerprints are …` error, or a base image pull error, a pinned download in `.devcontainer/Dockerfile` did not match its pin (for example after a vendor key rotation); check network/upstream status or refresh your project's Dockerfile pins from a newer release template.
+- **`codeo update` fails on `SHA256SUMS` (`could not fetch SHA256SUMS` or hash mismatch)**
+  `codeo update` checks downloaded files against `SHA256SUMS` and leaves everything unchanged if the sums cannot be fetched (except HTTP 404, which continues with a note) or if a file's hash does not match. Check your network connection and retry, or wait for a release's files and `SHA256SUMS` to match.
 
 ---
 
@@ -110,6 +112,7 @@ Common problems when installing codeo, running a workflow, using containers or `
   4. If starts fail with `serve: failed: track: …`, run `gh auth login --insecure-storage` on the host so `gh` works under `sshd`.
   5. For a pool of hosts: run `codeo update` on each host before `codeo serve add`, ensure `~/.local/bin` is on `PATH` in `~/.profile` or `~/.bash_profile`, and make sure Docker is running on each host (raise `CODEO_POOL_TIMEOUT`, default 20s, if a host is slow).
   6. For `serve: failed: could not reach origin`, run `git ls-remote --heads <repository> <branch>` on the host and fix network or non-interactive git credentials.
+  7. If you use a non-default `CODEO_HOME` or `CODEO_SERVE_HOME` and see a missing volume or `cannot read the key on the volume; run codeo serve install first`, re-run `codeo serve install` and `codeo home --rebuild` (non-default homes now use `<codename>-serve-<owner>-<8 hex>`), then remove the old `<codename>-serve-<owner>` volume with `docker volume rm` once unused.
 - **`codeo-sandbox.sh issue` refuses the sandbox**
   Follow the printed message: check the lock if unreadable, run `/codeo:init #<N>` if unlocked, end the sandbox and start the issue named if locked for another issue, or run `codeo-sandbox.sh end <N>` if the clone holds a different repository.
 

@@ -57,7 +57,7 @@ Restart any open Claude Code sessions so the plugins and `/codeo:` commands load
 
 - **Update codeo:** Read `CHANGELOG.md` first, then run `install.sh` again. Because one machine holds one codeo version, replacing it uninstalls project-scope and local-scope copies on the machine and prints a `claude plugin install codeo@codeo --scope project` (or `--scope local`) command to restore each without modifying `.claude/settings.json`.
 - **Update superpowers:** `install.sh` leaves an already-installed `superpowers` alone. Update it with `claude plugin update superpowers@superpowers-marketplace` and restart Claude Code.
-- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). If you set up the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>`) and run `codeo serve uninstall` before deleting `~/.local/bin/codeo`, `~/<codename>`, the man page, and the shell completions. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
+- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). If you set up the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>`), run `codeo serve uninstall` on the host (and on any pool host that ran `codeo serve install`) before deleting `~/.local/bin/codeo`, `~/<codename>`, the man page, and the shell completions. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
 
 ---
 
@@ -215,7 +215,7 @@ mkdir -p ~/.local/bin ~/.local/share/man/man1 ~/.local/share/bash-completion/com
   ~/.local/bin/codeo completion zsh > ~/.local/share/zsh/site-functions/_codeo
 ```
 
-Add `~/.local/bin` to your `PATH` (in `~/.zshrc`, `~/.bashrc`, or `~/.bash_profile`), open a new terminal, and verify with `codeo --version` and `man codeo`. If `man` cannot find the page, add `export MANPATH="$HOME/.local/share/man:$(manpath 2>/dev/null)"` to your shell profile. Later, run `codeo update` to refresh the command, scripts, man page, and completions (or `codeo update --check` to preview changes).
+Add `~/.local/bin` to your `PATH` (in `~/.zshrc`, `~/.bashrc`, or `~/.bash_profile`), open a new terminal, and verify with `codeo --version` and `man codeo`. If `man` cannot find the page, add `export MANPATH="$HOME/.local/share/man:$(manpath 2>/dev/null)"` to your shell profile. Later, run `codeo update` to refresh the command, scripts, man page, and completions (or `codeo update --check` to preview changes); downloads are verified against `SHA256SUMS` when published.
 
 ### Common host commands
 

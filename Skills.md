@@ -128,7 +128,7 @@ These run outside any workflow lock, between workflows.
 - Stages `README.md`, top-level pages under `docsDir`, and each skill's name and description from `origin/<base>` (never `docs/plans/`, `.codeo/`, or dossiers), along with the current wiki pages (omitted if you pass `--fresh`).
 - Shows the exact files and byte counts that will be sent to Google via `agy` and waits for your explicit yes.
 - Validates the generated pages, checks that nothing outside `agy`'s scratch directory changed, and shows you the diff against the current wiki along with Claude's notes on any statement not supported by the sources.
-- Pushes to `<repo>.wiki.git` only if you answer *publish* (you can also choose *regenerate* or *discard*). Never edits the main repository or touches workflow locks.
+- Pushes to `<repo>.wiki.git` only if you answer *publish* (you can also choose *regenerate* or *discard*). Publishing mirrors the generated pages: any other top-level `*.md` file in the wiki (such as a hand-edited page not in the page list) is overwritten or removed, with the deletion shown in the diff first. Never edits the main repository or touches workflow locks.
 
 ---
 

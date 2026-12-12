@@ -30,7 +30,7 @@ A project's codeo settings live in **`.codeo/config.json`**, committed to your r
 | `plugin.allow` | No | Default branch's `plugin.repo` | List of `owner/name` repositories the dev container is allowed to install codeo from. Always read from `origin`'s default branch, never from a feature branch. |
 | `plugin.sha` | No | None | Optional 40-character commit hash that `plugin.ref` must resolve to; the dev container refuses the install if the tag points elsewhere. |
 | `suites[].name` | Yes, per suite | None | Name of the build/test suite. |
-| `suites[].paths` | No | None | Globs of files that trigger this suite (`*` stays in one folder, `**` crosses folders). If a changed path matches no suite, every suite runs. |
+| `suites[].paths` | No | None | Globs of files that trigger this suite (`*` stays in one folder, `**` crosses folders). If a changed path matches no suite, every suite runs. (For `agy tests`, `spec-tests.sh` matches with bash's `[[ == ]]`, where `*` also crosses `/`, so use globs like `tests/**` rather than `tests/**/*.sh`.) |
 | `suites[].build` | No (doctor requires it per suite) | None | Build command run by `/codeo:implement` and `/codeo:qc`. |
 | `suites[].test` | No (doctor requires it per suite) | None | Test command run by `/codeo:qc`. |
 | `suites[].filter` | No | None | Command template to run a single test, with `{}` standing for the test name. Without it, the whole `test` command is used as proof. |
@@ -59,7 +59,7 @@ A project's codeo settings live in **`.codeo/config.json`**, committed to your r
 | `board.statuses.inProgress` | No | `In progress` | Board column name for active issues. |
 | `board.statuses.inReview` | No | `In review` | Board column name for issues with an open pull request. |
 | `board.statuses.done` | No | `Done` | Board column name for finished issues. |
-| `issue.priority` | No | Off (only JSON `true` turns it on) | When `true`, `/codeo:issue` proposes a `priority:` label (`blocker`, `high`, `medium`, or `low`) and `/codeo:doctor` verifies those four labels exist. |
+| `issue.priority` | No | Off (only JSON `true` turns it on) | When `true`, `/codeo:issue` proposes a priority label (`priority: blocker`, `priority: high`, `priority: medium`, or `priority: low`) and `/codeo:doctor` verifies those four labels exist. |
 | `triage.parkedDays` | No | `7` | Days without a pushed change before `/codeo:triage` flags an in-flight workflow as parked. |
 
 ---
