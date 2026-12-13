@@ -91,6 +91,16 @@ Common problems when installing codeo, running a workflow, using containers or `
 - **Draft folder names no owner (`new-<slug>` without `.<login>`):** Rename it with `git mv new-<slug> new-<slug>.<your login>` and retry.
 - **Refused live-signal write or legacy 1-/2-segment signal:** Run as the GitHub login that owns the signal (`gh auth status`), or delete leftover legacy signals manually with `git push origin --delete <ref or branch>`.
 
+### `qc-verdict` check ends in `startup_failure`
+
+- **Symptom:** On a public repository whose `qc-verdict` workflow runs on `pull_request_target`, the run ends with `startup_failure` (with no job and no log, so the check never appears on the pull request). Running `gh api repos/<owner>/<name>/actions/policies` lists no policy.
+- **Cause:** GitHub restricts `pull_request_target` on public repositories by default until an Actions policy allows it.
+- **Fix:** Create the Actions policy allowing `pull_request_target` for `.github/workflows/qc-verdict.yml`, either in **Settings → Actions → Policies** or with:
+  ```bash
+  gh api --method POST repos/<owner>/<name>/actions/policies --input .github/actions-policies/qc-verdict.json
+  ```
+  A pull request cannot pass `qc-verdict` until a run starts.
+
 ---
 
 ## Containers, sandboxes, and the host service

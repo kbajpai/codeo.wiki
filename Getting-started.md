@@ -103,7 +103,7 @@ See [[Configuration]] for all available keys, including GitHub Projects boards, 
 /codeo:doctor
 ```
 
-`/codeo:doctor` runs all checks in one pass and reports every failure. On a brand-new repository, the `ruleset*` checks (and `plugin-allow` in a project that pins the plugin) are expected to fail until your base branch has branch protection / rulesets requiring pull requests, reviews, `CODEOWNERS`, required status checks (`tests` and `qc-verdict`, or your own `ci.requiredChecks`), and protected issue-branch prefixes, and `.codeo/config.json` is on the default branch. Fix what it reports (see [[Troubleshooting]]) and rerun until clean.
+`/codeo:doctor` runs all checks in one pass and reports every failure. On a brand-new repository, the `ruleset*` checks (and `plugin-allow` in a project that pins the plugin) are expected to fail until your base branch has branch protection / rulesets requiring pull requests, reviews, `CODEOWNERS`, required status checks (`tests` and `qc-verdict`, or your own `ci.requiredChecks`), and protected issue-branch prefixes, and `.codeo/config.json` is on the default branch. On a public repository that runs `qc-verdict` on `pull_request_target`, you also need a GitHub Actions policy allowing that event for `.github/workflows/qc-verdict.yml`, or the workflow ends in `startup_failure`. Fix what it reports (see [[Troubleshooting]]) and rerun until clean.
 
 ### Step 4: Commit the setup
 
