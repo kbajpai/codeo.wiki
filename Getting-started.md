@@ -57,7 +57,7 @@ Restart any open Claude Code sessions so the plugins and `/codeo:` commands load
 
 - **Update codeo:** Read `CHANGELOG.md` first, then run `install.sh` again. Because one machine holds one codeo version, replacing it uninstalls project-scope and local-scope copies on the machine and prints a `claude plugin install codeo@codeo --scope project` (or `--scope local`) command to restore each without modifying `.claude/settings.json`.
 - **Update superpowers:** `install.sh` leaves an already-installed `superpowers` alone. Update it with `claude plugin update superpowers@superpowers-marketplace` and restart Claude Code.
-- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). If you set up the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>`), run `codeo serve uninstall` on the host (and on any pool host that ran `codeo serve install`) before deleting `~/.local/bin/codeo`, `~/<codename>`, the man page, and the shell completions. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
+- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). If you set up the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>` on the controller, or `codeo serve uninstall` directly on a worker if the controller cannot be reached) and run `codeo serve uninstall` on the controller before deleting `~/.local/bin/codeo`, `~/<codename>`, the man page, and the shell completions. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
 
 ---
 
@@ -95,7 +95,7 @@ Most projects configure `suites` first so `/codeo:implement` and `/codeo:qc` kno
 }
 ```
 
-See [[Configuration]] for all available keys, including GitHub Projects boards, priority labels, shared environments, models, and CI checks.
+See [[Configuration]] for all available keys, including GitHub Projects boards, priority labels, shared environments, models, dossier pruning, and CI checks.
 
 ### Step 3: Run `/codeo:doctor`
 

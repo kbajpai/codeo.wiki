@@ -1,4 +1,4 @@
-Common problems when installing codeo, running a workflow, using containers or `agy`, publishing the wiki, or running `/codeo:doctor`, along with their fixes.
+Common problems when installing codeo, running a workflow, pruning old dossiers, using containers or `agy`, publishing the wiki, or running `/codeo:doctor`, along with their fixes.
 
 ## Installation and plugin pin problems
 
@@ -101,6 +101,17 @@ Common problems when installing codeo, running a workflow, using containers or `
   ```
   A pull request cannot pass `qc-verdict` until a run starts.
 
+### Pruning refusals or held-back dossiers (`scripts/prune.sh`)
+
+- **Refusal (`prune:` on stderr, nothing removed):**
+  - `prune: on main; switch to a chore branch first` — Switch to a `chore/prune-<date>` branch cut off `origin/main` and rerun `--apply`.
+  - `prune: prune.keep must be a whole number` — Set `prune.keep` in `.codeo/config.json` to a non-negative integer such as `25` (see [[Configuration]]).
+  - `prune: <path> is not tracked here; nothing removed` — Your checkout is behind `origin/main` or the path was already removed; update the branch from `origin/main` and rerun.
+  - `prune: fetch failed; nothing listed`, `prune: origin's fetch refspec does not cover every branch; nothing listed`, or `prune: git grep failed` — Fix the network connection or ensure `remote.origin.fetch` is `+refs/heads/*:refs/remotes/origin/*`, then rerun.
+- **Issue held back (`keep` in the list, nothing removed for that issue):**
+  - `undecided triage item (run /codeo:triage)` — An item from that dossier is still open in the triage ledger; run `/codeo:triage` and decide it.
+  - `no removal record (run /codeo:cleanup, or cleanup.sh record <N> then intake.sh commit cleanup)` — No removal record exists on `origin/codeo/intake`; run `/codeo:cleanup` (which proves the container is gone first), or for a manual removal run `bash scripts/cleanup.sh record <N>` followed by `bash scripts/intake.sh commit cleanup`. Records or ledger rows that are committed locally but not pushed are not read.
+
 ---
 
 ## Containers, sandboxes, and the host service
@@ -116,13 +127,15 @@ Common problems when installing codeo, running a workflow, using containers or `
 - **`codeo go` or `codeo done` stops**
   Ensure `jq` (and `claude` for `codeo go`) are installed and run from your `<codename>-home` host clone (or set `CODEO_HOME_CLONE`). If `codeo go` stops during headless init, read the output and run `/codeo:init #<N>` interactively. If `codeo done` says the issue is not finished, resolve the failed proof (`issue`, `pull-request`, `branch`, `dossier`, or `lease`) first.
 - **`/codeo:init` prints manual commands instead of starting the container (host service / pool)**
-  1. Run `codeo serve check` on the host, and run `codeo serve install` if anything is missing or `serve.conf`'s login disagrees with `gh`.
+  1. Run `codeo serve check` on the host, and run `codeo serve install` if anything is missing or `serve.conf`'s login disagrees with `gh` (on a worker, run `codeo serve uninstall` on the worker, then `codeo serve remove <name>` and `codeo serve add` on the controller).
   2. Make sure `sshd` is running (Remote Login on macOS) and reachable from containers.
   3. Ensure `openssh-client` is in `.devcontainer/Dockerfile` and run `codeo home --rebuild` so the home container has `ssh` and mounts the serve volume.
   4. If starts fail with `serve: failed: track: …`, run `gh auth login --insecure-storage` on the host so `gh` works under `sshd`.
   5. For a pool of hosts: run `codeo update` on each host before `codeo serve add`, ensure `~/.local/bin` is on `PATH` in `~/.profile` or `~/.bash_profile`, and make sure Docker is running on each host (raise `CODEO_POOL_TIMEOUT`, default 20s, if a host is slow).
   6. For `serve: failed: could not reach origin`, run `git ls-remote --heads <repository> <branch>` on the host and fix network or non-interactive git credentials.
-  7. If you use a non-default `CODEO_HOME` or `CODEO_SERVE_HOME` and see a missing volume or `cannot read the key on the volume; run codeo serve install first`, re-run `codeo serve install` and `codeo home --rebuild` (non-default homes now use `<codename>-serve-<owner>-<8 hex>`), then remove the old `<codename>-serve-<owner>` volume with `docker volume rm` once unused.
+  7. If you use a non-default `CODEO_HOME` or `CODEO_SERVE_HOME` and see a missing volume or `cannot read the key on the volume; run codeo serve install first`, re-run `codeo serve install` and `codeo home --rebuild` (non-default homes use `<codename>-serve-<owner>-<8 hex>`), then remove the old `<codename>-serve-<owner>` volume with `docker volume rm` once unused.
+- **`this host is a worker …` or `this host is the controller …`**
+  A pool has one controller (which runs `codeo serve install`, `codeo home`, `codeo go`, `codeo done`, and `codeo serve add`/`remove`/`hosts`) and separate workers (`codeo issue`, `shell`, `rm`, `list`, and `open` work on workers). Run controller commands on the controller. To change a host's role, remove it first (`codeo serve remove <name>` on the controller or `codeo serve uninstall` on the worker; `codeo serve uninstall` on the controller before enrolling it as a worker).
 - **`codeo-sandbox.sh issue` refuses the sandbox**
   Follow the printed message: check the lock if unreadable, run `/codeo:init #<N>` if unlocked, end the sandbox and start the issue named if locked for another issue, or run `codeo-sandbox.sh end <N>` if the clone holds a different repository.
 

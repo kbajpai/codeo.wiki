@@ -55,4 +55,4 @@ If you also want to run dev containers or sandboxes with the host `codeo` comman
 - **[[Getting-started]]** — Install codeo, set up your project with `/codeo:setup` and `/codeo:doctor`, run your first six-step workflow, and optionally adopt dev containers or sandboxes.
 - **[[Skills]]** — See what every `/codeo:` skill does, when to use it, and how to use `agy` for reviews, context maps, and blind spec tests.
 - **[[Configuration]]** — Learn what settings you can change in `.codeo/config.json`, how project overlays work, and which environment variables exist.
-- **[[Troubleshooting]]** — Find plain-language fixes for workflow stops, `/codeo:doctor` checks, container issues, `agy` errors, and install problems.
+- **[[Troubleshooting]]** — Find plain-language fixes for workflow stops, `/codeo:doctor` checks, container issues, `agy` errors, pruning refusals, and install problems.

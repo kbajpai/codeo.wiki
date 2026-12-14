@@ -60,6 +60,7 @@ A project's codeo settings live in **`.codeo/config.json`**, committed to your r
 | `board.statuses.inReview` | No | `In review` | Board column name for issues with an open pull request. |
 | `board.statuses.done` | No | `Done` | Board column name for finished issues. |
 | `issue.priority` | No | Off (only JSON `true` turns it on) | When `true`, `/codeo:issue` proposes a priority label (`priority: blocker`, `priority: high`, `priority: medium`, or `priority: low`) and `/codeo:doctor` verifies those four labels exist. |
+| `prune.keep` | No | `25` | Number of newest archived dossiers that `scripts/prune.sh` keeps (non-negative integer). Older dossiers are pruned only when triaged, cleanup-recorded, and not linked from a page. |
 | `triage.parkedDays` | No | `7` | Days without a pushed change before `/codeo:triage` flags an in-flight workflow as parked. |
 
 ---
@@ -92,8 +93,8 @@ A project's codeo settings live in **`.codeo/config.json`**, committed to your r
 | `review.agy.model` | No | `agy`'s own default | Model name for `agy` (from `agy models`). Choose a non-Claude model for an independent review. |
 | `review.agy.effort` | No | `agy`'s own default | Effort level for `agy`: `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `review.agy.timeout` | No | `600` | Maximum seconds `agy` may run before being stopped (JSON number, not a quoted string). |
-| `review.agy.repoContext` | No | `false` | JSON boolean. When `true`, sends a copy of the committed `HEAD` tree (without `.codeo/`, symlinks, or dossier-shaped files) to `agy` (and therefore to Google) after asking your explicit yes. Never used by `/codeo:wiki` or `agy tests` (`agy map` always sends the committed tree). |
-| `review.agy.mapRepos` | No | `[]` | JSON list of local git repository roots (besides this one) that `agy map` exports at their committed `HEAD` (without `.codeo/`, symlinks, or dossier-shaped files) and sends to Google. Never turns the role on, and no other point sends them. Each entry must be a git repository root with at least one commit (not this repository or another worktree of it), with unique directory names; at `/codeo:init`, entries must be absolute paths (relative entries are skipped). |
+| `review.agy.repoContext` | No | `false` | JSON boolean. When `true`, sends a copy of the committed `HEAD` tree (without `.codeo/`, `plansDir`, symlinks, or dossier-shaped files) to `agy` (and therefore to Google) after asking your explicit yes. Never used by `/codeo:wiki` or `agy tests` (`agy map` always sends the committed tree). |
+| `review.agy.mapRepos` | No | `[]` | JSON list of local git repository roots (besides this one) that `agy map` exports at their committed `HEAD` (without `.codeo/`, `plansDir`, symlinks, or dossier-shaped files) and sends to Google. Never turns the role on, and no other point sends them. Each entry must be a git repository root with at least one commit (not this repository or another worktree of it), with unique directory names; at `/codeo:init`, entries must be absolute paths (relative entries are skipped). |
 | `ci.requiredChecks` | No | `["tests", "qc-verdict"]` | Status checks that `/codeo:doctor` expects on the base branch's ruleset. `qc-verdict` must be pinned to GitHub Actions (integration id `15368`), and every other required check must be pinned to an integration id. With a single collaborator, give the repository admin role a `pull_request`-mode bypass on the pull-request rule so the owner is not locked out. |
 
 ---

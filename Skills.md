@@ -107,6 +107,7 @@ These run outside any workflow lock, between workflows.
 
 **What it does:**
 - Scans across branches, dossiers, PRs, and issues for unfiled non-blocking QC findings, implementation deviations, parked or abandoned workflows (using `triage.parkedDays`, default 7), branches without PRs, unfiled issue drafts, never-started issues, and unresolved review threads on merged PRs.
+- Tracks which archived dossiers have been fully settled (recording a `scan:<N>` row in its ledger on `codeo/intake`) so settled dossiers are skipped on future runs (dossiers with deferred or undecided items are read again until decided) and can later be pruned by `scripts/prune.sh`.
 - Supports optional flags: `--docs` (scans Not-built lists in docs/wiki), `--todos` (scans `TODO`/`FIXME` comments), and `--all` (both).
 - Walks through items with you one by one, calls `/codeo:issue` for anything you choose to file, and moves board cards to **Ready** or **Backlog** on your answer. Never edits code, closes issues, or changes branches.
 - Supports an optional advisory review by `agy` when requested in your prompt.
@@ -118,7 +119,7 @@ These run outside any workflow lock, between workflows.
 **What it does:**
 - Inspects every issue under `.codeo/done/` on the base branch and proves it is completely finished (issue closed, PR merged, remote branch deleted, no branch still carries its dossier, and no active or waiting leases).
 - Prints the host removal command (from your project's `cleanup/removal-command` overlay) and the `git push origin --delete` command for leftover `codeo-claim/` and your own `codeo-live/` branches, or names the proof that failed.
-- Never executes container commands itself. Tell it which issues you have removed so it records them on `codeo/intake` and stops listing them on future runs (unless a proof later fails).
+- Never executes container commands itself. Tell it which issues you have removed so it records them on `codeo/intake` and stops listing them on future runs (unless a proof later fails). Recording removals also marks those dossiers eligible for pruning by `scripts/prune.sh` (issues already pruned from `.codeo/done/` are no longer listed).
 
 ### `/codeo:wiki`
 
