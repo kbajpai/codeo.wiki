@@ -2,20 +2,22 @@ This guide walks through installing codeo, setting up a project, running your fi
 
 ## 1. Prerequisites
 
-Install these tools before running the codeo installer (`install.sh` checks `bash`, `jq`, `git`, `gh`, and `claude` and reports anything missing or too old, but does not install them for you):
+Install the tools your setup needs before running `install.sh` (the installer checks every tool its mode needs in one run and reports anything missing or too old, but does not install them for you):
 
 | Tool | Needed for | macOS | Linux and WSL2 |
 |---|---|---|---|
 | `bash` 4.3 or later | `install.sh` and `codeo` | `brew install bash` | Your distribution's `bash` |
-| `jq`, `git`, `curl` | Plugin and host command | `brew install jq git` | Your distribution's packages |
-| `gh` | GitHub access | `brew install gh` | Your distribution's package or `cli.github.com` |
-| `claude` | Running codeo skills | Install Claude Code | Install Claude Code |
+| `git` | Plugin and host command | `brew install git` | Your distribution's package |
+| `curl`, `cmp`, `sha256sum` or `shasum` | Host command half of `install.sh` | Included on macOS | Your distribution's packages |
+| `jq` | Plugin half (and host `codeo` commands) | `brew install jq` | Your distribution's package |
+| `gh` | GitHub access (plugin half and host `codeo` commands) | `brew install gh` | Your distribution's package or `cli.github.com` |
+| `claude` | Running codeo skills on the host (containers install their own) | Install Claude Code | Install Claude Code |
 
 *(Windows runs everything inside WSL2, as Linux.)*
 
 On **macOS**, the system `bash` is 3.2, which is too old. After running `brew install bash`, put Homebrew's `bin` directory first on `PATH` (`/opt/homebrew/bin` on Apple silicon, `/usr/local/bin` on Intel) and verify `bash --version` prints 4.3 or later.
 
-Sign in to GitHub and Claude Code once:
+Sign in to GitHub (and Claude Code if you run it on the host) once:
 
 ```bash
 gh auth login
@@ -32,21 +34,31 @@ If you plan to use **`sbx` sandboxes** for issues instead of Docker containers, 
 
 ---
 
-## 2. Install the codeo plugin
+## 2. Install codeo
 
-Run one command to install the latest release of codeo and the `superpowers` plugin it builds on for your user across all projects:
+One command installs the latest release of the `codeo` host command (`~/.local/bin/codeo`), its man page `codeo(1)`, its bash and zsh completions, and its six helper scripts (in `${CODEO_HOME:-$HOME/codeo}`, verified against the release's `SHA256SUMS`), and — when `claude` is on `PATH` — installs the `codeo` and `superpowers` plugins for your user across all projects:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash
 ```
 
-Restart any open Claude Code sessions so the plugins and `/codeo:` commands load. You can verify the install with `claude plugin list`.
+On a host without `claude`, `install.sh` installs the host command alone and skips the host Claude plugins (containers install their own). If `claude` is on `PATH` and any of `jq`, `git`, or `gh` is missing, the installer lists every missing tool, installs nothing, and exits 1 (you can run `--cli-only` to install just the host command). If `CODEO_HOME` is unset and `~/codeo` is a git checkout, `install.sh` stops before writing anything so you can set `CODEO_HOME` first.
+
+Add `~/.local/bin` to your `PATH` if it is not already there, and restart any open Claude Code sessions so the plugins and `/codeo:` commands load. You can verify the plugins with `claude plugin list` and the host command with `codeo --version`.
 
 ### Installer options
 
 - **Install a specific release (or downgrade):**
   ```bash
   curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash -s -- --version v1.0.13
+  ```
+- **Install the host command alone (`--cli-only`):** Needs no `claude`, `jq`, or `gh` (cannot be combined with `--plugin-only` or `--scope`):
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash -s -- --cli-only
+  ```
+- **Install the Claude Code plugins alone (`--plugin-only`):** Touches nothing outside Claude Code's configuration (does not look at `CODEO_HOME` or write under `~/.local`). Always use `--plugin-only` in a project that adopted codeo with its own rendered `~/.local/bin/codeo` command, because a plain run overwrites `~/.local/bin/codeo` with codeo's own:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash -s -- --plugin-only
   ```
 - **Install for a single project (`--scope project`):** Run inside the project's git repository to write `.claude/settings.json` with a pinned release `ref`. Commit `.claude/settings.json` so teammates who open and trust the folder are offered both plugins:
   ```bash
@@ -55,9 +67,9 @@ Restart any open Claude Code sessions so the plugins and `/codeo:` commands load
 
 ### Updating and uninstalling
 
-- **Update codeo:** Read `CHANGELOG.md` first, then run `install.sh` again. Because one machine holds one codeo version, replacing it uninstalls project-scope and local-scope copies on the machine and prints a `claude plugin install codeo@codeo --scope project` (or `--scope local`) command to restore each without modifying `.claude/settings.json`.
+- **Update codeo:** Read `CHANGELOG.md` first, then run `install.sh` again (pass `--plugin-only` in a project that has its own `~/.local/bin/codeo` command; `codeo update` refreshes only the host command, its helper scripts, man page, and completions). Because one machine holds one codeo version, replacing it uninstalls project-scope and local-scope copies on the machine and prints a `claude plugin install codeo@codeo --scope project` (or `--scope local`) command to restore each without modifying `.claude/settings.json`.
 - **Update superpowers:** `install.sh` leaves an already-installed `superpowers` alone. Update it with `claude plugin update superpowers@superpowers-marketplace` and restart Claude Code.
-- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). If you set up the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>` on the controller, or `codeo serve uninstall` directly on a worker if the controller cannot be reached) and run `codeo serve uninstall` on the controller before deleting `~/.local/bin/codeo`, `~/<codename>`, the man page, and the shell completions. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
+- **Uninstall codeo:** Run `claude plugin uninstall codeo@codeo` for your user copy (or add `--scope project` inside a project). To remove codeo and its marketplace across all scopes on the machine without touching project settings files, run `claude plugin marketplace remove codeo` from outside any project (`cd ~` first). `claude plugin uninstall` does not remove the host command files: if you installed the host `codeo` command and host service, remove any enrolled pool hosts (`codeo serve remove <name>` on the controller, or `codeo serve uninstall` directly on a worker if the controller cannot be reached) and run `codeo serve uninstall` on the controller before deleting `~/.local/bin/codeo`, `${CODEO_HOME:-~/codeo}` (or `~/<codename>`), `~/.local/share/man/man1/codeo.1`, and the two shell completion files. To remove codeo from a project repository, delete `.codeo/` and `docs/plans/` (or keep the plans), remove the `codeo` entries from `.claude/settings.json`, and commit.
 
 ---
 
@@ -184,7 +196,7 @@ To park an unfinished workflow instead of closing it, run `/codeo:close --stash`
 
 ## 5. Optional: Dev containers, sandboxes, and the `codeo` host command
 
-If you want each issue to run in its own isolated container (or `sbx` sandbox) with a dedicated home container for `/codeo:issue`, `/codeo:init`, `/codeo:triage`, `/codeo:cleanup`, and `/codeo:wiki`, you can adopt codeo's container templates.
+If you want each issue to run in its own isolated container (or `sbx` sandbox) with a dedicated home container (`<codename>-<owner>-home`) for `/codeo:issue`, `/codeo:init`, `/codeo:triage`, `/codeo:cleanup`, and `/codeo:wiki`, you can adopt codeo's container templates.
 
 ### Adopt containers in a project
 
@@ -198,13 +210,15 @@ Commit `.devcontainer/`, `.sbx/`, and `.codeo/` and push them to your base branc
 
 **Four conditions to keep in mind:**
 1. **The repository must be public.** Container image builds from Git URLs, container clones, and `raw.githubusercontent.com` downloads use no credentials (the `sbx` sandbox route clones using the host's own `git`).
-2. **Name your host home clone `<codename>-home`** and keep it on the base branch, or the shipped role guard treats it as `stray` and refuses home skills there.
+2. **If you also use a host home clone as a fallback, name its folder `<codename>-home`** and keep it on the base branch, or the shipped role guard treats it as `stray` and refuses home skills there. (With the home container `codeo home`, you do not need a host clone or host `claude`.)
 3. **Do not clone the project at `~/<codename>`**, because the `codeo` host command uses `~/<codename>` (`CODEO_HOME`) for its scripts and sandbox clones. Keep your clone elsewhere or set `CODEO_HOME`.
 4. **One `~/.local/bin/codeo` serves one project per machine.** To work on multiple adopted projects on one host, save each project's command under its own filename (for example `~/.local/bin/<codename>`) and omit the shell completion redirects that write the shared `codeo` completion files.
 
 ### Install the `codeo` host command
 
-Once the files are on your project's base branch, install the host command (replace `<owner>/<repo>/<base>` with your repository and base branch, or use `kbajpai/codeo/main` for codeo itself):
+For **codeo itself**, `install.sh` (section 2 — or `install.sh --cli-only` on a host without `claude`) already installs `~/.local/bin/codeo`, its man page, completions, and six helper scripts.
+
+For **another project that adopted containers**, once the files are on its base branch, install that project's own command (replace `<owner>/<repo>/<base>` with your repository and base branch):
 
 ```bash
 mkdir -p ~/.local/bin ~/.local/share/man/man1 ~/.local/share/bash-completion/completions ~/.local/share/zsh/site-functions && \
@@ -215,20 +229,24 @@ mkdir -p ~/.local/bin ~/.local/share/man/man1 ~/.local/share/bash-completion/com
   ~/.local/bin/codeo completion zsh > ~/.local/share/zsh/site-functions/_codeo
 ```
 
-Add `~/.local/bin` to your `PATH` (in `~/.zshrc`, `~/.bashrc`, or `~/.bash_profile`), open a new terminal, and verify with `codeo --version` and `man codeo`. If `man` cannot find the page, add `export MANPATH="$HOME/.local/share/man:$(manpath 2>/dev/null)"` to your shell profile. Later, run `codeo update` to refresh the command, scripts, man page, and completions (or `codeo update --check` to preview changes); downloads are verified against `SHA256SUMS` when published.
+Add `~/.local/bin` to your `PATH` (in `~/.zshrc`, `~/.bashrc`, or `~/.bash_profile`), open a new terminal, and verify with `codeo --version` and `man codeo`. If `man` cannot find the page, add `export MANPATH="$HOME/.local/share/man:$(manpath 2>/dev/null)"` to your shell profile. For tab completion in zsh, add `fpath=(~/.local/share/zsh/site-functions $fpath)` before `compinit` in `~/.zshrc` (bash-completion 2.8+ loads `~/.local/share/bash-completion/completions/codeo` automatically; older setups can `source` it from `~/.bashrc`). Later, run `codeo update` to refresh the command, scripts, man page, and completions (or `codeo update --check` to preview changes); downloads are verified against `SHA256SUMS` when published.
 
 ### Common host commands
 
 ```bash
 codeo home              # Build and start the home container (<codename>-<owner>-home)
-codeo shell home        # Open a shell in the home container
-codeo go <N>            # From a <codename>-home host clone: run init and open issue #N's container
+codeo shell home        # Open a shell in the home container (run claude there to sign in once)
+codeo open home         # Attach VS Code to the home container at its clone folder
+codeo go <N>            # Run /codeo:init in the home container and open issue #N's container
 codeo issue <N>         # Start issue #N's container after /codeo:init
 codeo shell <N>         # Open a shell in issue #N's container
+codeo open <N>          # Attach VS Code to issue #N's container at its clone folder
 codeo list              # List your active containers and sandboxes
-codeo done <N>          # From a <codename>-home host clone: prove issue #N finished and remove container
+codeo done <N>          # Prove issue #N finished (via the home container) and remove its container
 codeo rm <N>            # Remove issue #N's container
 ```
+
+`codeo go <N>` and `codeo done <N>` run in the home container by default (starting it if stopped) with no host clone and no host `claude` needed. To run them in a host clone instead, set `CODEO_HOME_CLONE` to your `<codename>-home` clone (which always takes precedence over the home container).
 
 To use an `sbx` sandbox instead of a Docker container for issues, pass `--sandbox` (e.g., `codeo issue <N> --sandbox`, `codeo shell <N> --sandbox`) or make it your default with `codeo default sandbox`.
 

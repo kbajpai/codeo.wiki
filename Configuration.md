@@ -177,8 +177,8 @@ Most users never need to change these, but they are available when needed:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CODEO_HOME` | `~/<codename>` | Directory where the `codeo` host command stores its scripts and sandbox clones. |
-| `CODEO_HOME_CLONE` | Current directory (if home role) | Path to your `<codename>-home` host clone for `codeo go` and `codeo done`. |
+| `CODEO_HOME` | `~/<codename>` | Directory where `install.sh` and the `codeo` host command store helper scripts and sandbox clones. |
+| `CODEO_HOME_CLONE` | Unset (uses home container `codeo-<owner>-home`, else current directory if home role) | Path to a `<codename>-home` host clone for `codeo go` and `codeo done`; when set, overrides the home container. |
 | `CODEO_HOME_EDITS` | Unset | Set to `allow` before starting Claude Code (or in `.claude/settings.local.json`) to turn off the edit guard in a home or stray checkout for that session. |
 | `CODEO_HOST_RECORD` | `$HOME/.codeo-host` | Path to the host snapshot record read by `/codeo:meta` and the workflow clock. |
 | `CODEO_MACHINE` | Container volume, sandbox, web session id, or hostname | Separates live signals and lease checkout labels when two checkouts share a host or volume name. |

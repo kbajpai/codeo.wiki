@@ -9,9 +9,9 @@ Welcome to the codeo wiki!
 codeo is designed for engineers and teams using Claude Code who track their work in GitHub issues and want a clear, repeatable workflow:
 
 - **Written decisions at every step.** Each step owns one dossier file under `.codeo/<N>/` (where `<N>` is the issue number). When the work is ready to merge, `/codeo:close` archives the folder to `.codeo/done/<N>/` so the record lands on your base branch with the pull request.
-- **Resumable by design.** Every step ends with the same three-part closing block showing what was done, the next goal, and the exact command to run next. The five work steps (`init`, `plan`, `implement`, `qc`, and `close`) also print wall-time and token tables above that block, and `/codeo:close` posts the workflow total on the issue. If a session stops midway, run the same step again and it picks up from its dossier and GitHub.
+- **Resumable by design.** Every step ends with the same three-part closing block showing what was done, the next goal, and the exact command to run next. The five work steps (`init`, `plan`, `implement`, `qc`, and `close`) also print wall-time and token tables above that block (including `agy` token rows when `agy` ran), and `/codeo:close` posts the workflow total on the issue. If a session stops midway, run the same step again and it picks up from its dossier and GitHub.
 - **Safe for parallel work.** Several engineers can work in the same repository at the same time. Each issue has one owner (checked at every step), an atomic claim ref (`codeo-claim/<N>`) prevents two people from starting the same issue, plans check for overlapping file footprints against other workflows in flight, and exclusive resources use a lease queue.
-- **Optional isolation and `agy` support.** Projects can run plain local checkouts or adopt codeo's dev containers and `sbx` sandboxes with a host `codeo` command. On request, `agy` (the Antigravity CLI) can act as an optional second reviewer alongside or instead of Claude, write a context map at `/codeo:init`, stage blind spec tests at `/codeo:implement`, or generate the project's GitHub Wiki.
+- **Optional isolation and `agy` support.** Projects can run plain local checkouts or adopt codeo's dev containers and `sbx` sandboxes with the host `codeo` command. On request, `agy` (the Antigravity CLI) can act as an optional second reviewer alongside or instead of Claude, write a context map at `/codeo:init`, stage blind spec tests at `/codeo:implement`, or generate the project's GitHub Wiki.
 
 ## How the workflow works
 
@@ -39,16 +39,15 @@ flowchart LR
 
 ## Requirements at a glance
 
-To use codeo on your machine, you need:
+To install and use codeo on your machine, you need:
 
 - **bash 4.3 or later** (macOS ships bash 3.2, so install a newer bash with Homebrew)
-- **`jq`**
 - **`git`**
-- **`gh`** (the GitHub CLI; using a GitHub Projects board also requires the `project` scope)
-- **`claude`** (Claude Code)
+- **`curl`**, **`cmp`**, and **`sha256sum`** or **`shasum`** (for installing the `codeo` host command)
+- **`jq`**, **`gh`** (the GitHub CLI; using a GitHub Projects board also requires the `project` scope), and **`claude`** (Claude Code) — needed on the host for the Claude Code plugins (dev containers install their own)
 - A **GitHub repository** to work in
 
-If you also want to run dev containers or sandboxes with the host `codeo` command, you will need Docker with BuildKit (Docker 23 or later) and `flock`, or `sbx` for sandboxes.
+If you also want to run dev containers or sandboxes with the host `codeo` command, you will need Docker with BuildKit (Docker 23 or later) and `flock`, or `sbx` for per-issue sandboxes (`codeo home` still uses a Docker container).
 
 ## Where to start
 

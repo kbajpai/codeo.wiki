@@ -4,6 +4,8 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 
 - **`install: bash 4.3 or later is required (found 3.2)`**
   macOS ships bash 3.2. Run `brew install bash`, put Homebrew's `bin` directory first on `PATH` (`/opt/homebrew/bin` on Apple silicon or `/usr/local/bin` on Intel), and verify `bash --version` prints 4.3 or later.
+- **`install: ~/codeo is a git checkout; set CODEO_HOME …`**
+  `install.sh` (without `--plugin-only`) keeps its six helper scripts in `${CODEO_HOME:-$HOME/codeo}` and refuses to write into a git checkout. Set `CODEO_HOME` to another directory (or move the checkout) and rerun.
 - **`flock: command not found` or `codeo: command not found`**
   Install `flock` (`brew install flock` on macOS; `util-linux` on Linux). For `codeo: command not found`, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile and open a new terminal.
 - **`its source doesn't match its extraKnownMarketplaces entry`**
@@ -19,8 +21,8 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
   ```
 - **Container image build fails or builds the wrong files**
   Check `alias` and your environment for a leftover `CODEO_CONTEXT` pointing at an old or deleted clone, and run `unset CODEO_CONTEXT`. If the build stops with a `sha256sum`/`sha512sum` mismatch, a `gh keyring: fingerprints are …` error, or a base image pull error, a pinned download in `.devcontainer/Dockerfile` did not match its pin (for example after a vendor key rotation); check network/upstream status or refresh your project's Dockerfile pins from a newer release template.
-- **`codeo update` fails on `SHA256SUMS` (`could not fetch SHA256SUMS` or hash mismatch)**
-  `codeo update` checks downloaded files against `SHA256SUMS` and leaves everything unchanged if the sums cannot be fetched (except HTTP 404, which continues with a note) or if a file's hash does not match. Check your network connection and retry, or wait for a release's files and `SHA256SUMS` to match.
+- **`install.sh` or `codeo update` fails on `SHA256SUMS` (`could not fetch SHA256SUMS` or hash mismatch)**
+  Both `install.sh` and `codeo update` check downloaded host command files against `SHA256SUMS` and leave everything unchanged if the sums cannot be fetched (except HTTP 404 on an older release, which continues with a note) or if a file's hash does not match or is unlisted. Check your network connection and retry, or wait for a release's files and `SHA256SUMS` to match.
 
 ---
 
@@ -70,7 +72,7 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 
 ### Board card is not Ready
 
-- **Symptom:** `/codeo:init` stops reporting `none`, `unset`, or an earlier column; or `codeo go` reports the card is not Ready or Backlog.
+- **Symptom:** `/codeo:init` stops reporting `none`, `unset`, or an earlier column; or `codeo go` reports the card is not Ready.
 - **Fix:** Run `/codeo:triage` and choose *mark Ready*, or move the card to **Ready** on the board manually, then retry. If the token lacks board access, run `gh auth refresh -s project`. If your board uses different column names, set `board.statuses.*` in `.codeo/config.json` (see [[Configuration]]). In a hosted web session (`unavailable`), confirm in explicit words that the card is Ready and move it to **In progress** by hand.
 
 ### Lease refused, queued, unreadable, or stale
@@ -125,15 +127,19 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 - **Volume not reused (`belongs to <owner>` or `has no owner record`)**
   Verify nothing in the volume is needed, run the printed `docker volume rm <name>` command, and retry.
 - **`codeo go` or `codeo done` stops**
-  Ensure `jq` (and `claude` for `codeo go`) are installed and run from your `<codename>-home` host clone (or set `CODEO_HOME_CLONE`). If `codeo go` stops during headless init, read the output and run `/codeo:init #<N>` interactively. If `codeo done` says the issue is not finished, resolve the failed proof (`issue`, `pull-request`, `branch`, `dossier`, or `lease`) first.
+  - **`no home container and no home checkout`:** Run `codeo home`, then `codeo shell home` and `claude` to sign in once, and rerun the command (or set `CODEO_HOME_CLONE` / run inside a `<codename>-home` clone to use a host clone instead).
+  - **Headless init or verify failed (`go: init:` / `go: verify:` / `go: home:`):** Ensure `jq` is installed. Read the printed output: if `claude` is signed out inside the home container, run `codeo shell home` then `claude` to sign in (or `codeo home --rebuild` if `claude` is missing); otherwise run `/codeo:init #<N>` interactively in the home container and answer any open questions.
+  - **Pool host did not answer (`go: container: … a pool host did not answer`):** `codeo issue` refuses to create a duplicate container locally while a pool host is unreachable. Wait for the host and run `codeo issue <N> <branch>`, or drop it with `codeo serve remove <name>` first.
+  - **`done: #<N> is not finished`:** Resolve the failed proof (`issue`, `pull-request`, `branch`, `dossier`, or `lease`) first, then rerun `codeo done <N>`.
 - **`/codeo:init` prints manual commands instead of starting the container (host service / pool)**
   1. Run `codeo serve check` on the host, and run `codeo serve install` if anything is missing or `serve.conf`'s login disagrees with `gh` (on a worker, run `codeo serve uninstall` on the worker, then `codeo serve remove <name>` and `codeo serve add` on the controller).
-  2. Make sure `sshd` is running (Remote Login on macOS) and reachable from containers.
-  3. Ensure `openssh-client` is in `.devcontainer/Dockerfile` and run `codeo home --rebuild` so the home container has `ssh` and mounts the serve volume.
-  4. If starts fail with `serve: failed: track: …`, run `gh auth login --insecure-storage` on the host so `gh` works under `sshd`.
-  5. For a pool of hosts: run `codeo update` on each host before `codeo serve add`, ensure `~/.local/bin` is on `PATH` in `~/.profile` or `~/.bash_profile`, and make sure Docker is running on each host (raise `CODEO_POOL_TIMEOUT`, default 20s, if a host is slow).
-  6. For `serve: failed: could not reach origin`, run `git ls-remote --heads <repository> <branch>` on the host and fix network or non-interactive git credentials.
-  7. If you use a non-default `CODEO_HOME` or `CODEO_SERVE_HOME` and see a missing volume or `cannot read the key on the volume; run codeo serve install first`, re-run `codeo serve install` and `codeo home --rebuild` (non-default homes use `<codename>-serve-<owner>-<8 hex>`), then remove the old `<codename>-serve-<owner>` volume with `docker volume rm` once unused.
+  2. If `codeo serve check` fails on `docker`, `docker buildx`, `docker config` (missing `"auths"` on macOS), or `gh token` (not in `gh`'s hosts file on macOS): start Docker Desktop / the engine, run `codeo serve install` (or `uninstall` + `remove` + `add` on a worker) to refresh `serve.conf` and `docker-config/config.json`, and run `gh auth login --insecure-storage` on macOS.
+  3. Make sure `sshd` is running (Remote Login on macOS) and reachable from containers.
+  4. Ensure `openssh-client` is in `.devcontainer/Dockerfile` and run `codeo home --rebuild` so the home container has `ssh` and mounts the serve volume.
+  5. If starts fail with `serve: failed: track: …`, run `gh auth login --insecure-storage` on the host so `gh` works under `sshd`.
+  6. For a pool of hosts: run `codeo update` on each host before `codeo serve add`, ensure `~/.local/bin` is on `PATH` in `~/.profile` or `~/.bash_profile`, and make sure Docker is running on each host (raise `CODEO_POOL_TIMEOUT`, default 20s, if a host is slow).
+  7. For `serve: failed: could not reach origin`, run `git ls-remote --heads <repository> <branch>` on the host and fix network or non-interactive git credentials.
+  8. If you use a non-default `CODEO_HOME` or `CODEO_SERVE_HOME` and see a missing volume or `cannot read the key on the volume; run codeo serve install first`, re-run `codeo serve install` and `codeo home --rebuild` (non-default homes use `<codename>-serve-<owner>-<8 hex>`), then remove the old `<codename>-serve-<owner>` volume with `docker volume rm` once unused.
 - **`this host is a worker …` or `this host is the controller …`**
   A pool has one controller (which runs `codeo serve install`, `codeo home`, `codeo go`, `codeo done`, and `codeo serve add`/`remove`/`hosts`) and separate workers (`codeo issue`, `shell`, `rm`, `list`, and `open` work on workers). Run controller commands on the controller. To change a host's role, remove it first (`codeo serve remove <name>` on the controller or `codeo serve uninstall` on the worker; `codeo serve uninstall` on the controller before enrolling it as a worker).
 - **`codeo-sandbox.sh issue` refuses the sandbox**
@@ -151,7 +157,7 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 | `not signed in` | 11 | Run `agy` once in a terminal (the container shell in a container), complete sign-in, and answer *retry*. Note that a dev container rebuild signs `agy` out because `~/.gemini` is not on a volume. |
 | `timed out` | 12 | Retry, raise `review.agy.timeout` (default 600s), ask for a smaller review, or set `review.agy.repoContext` to `false`. |
 | `agy error` | 13 | Read `agy`'s message. For an unknown model, set `review.agy.model` to a model from `agy models`. |
-| `unusable output` | 14 | Retry, or try a different `review.agy.model`. (Also returned if a context map is empty or over 30,000 characters, spec tests have no files or exceed 20 files / 100,000 bytes, or wiki pages are malformed.) |
+| `unusable output` | 14 | Retry, or try a different `review.agy.model`. (Also returned if a context map is empty or over 30,000 characters, spec tests have no files or exceed 20 files / 100,000 bytes, wiki pages are malformed, or `agy` tried a denied shell command.) Open the redacted diagnostic log printed after `; log: <path>` (in `${TMPDIR:-/tmp}`, mode 600) to inspect stderr and `denied_actions`, and delete the log file when done. |
 | `refused input` | 15 | A file is under `.codeo/`, named like a dossier, has a dossier header line, or (for `agy tests`) lies inside a git work tree. Fix the input (retrying will not fix it). |
 
 In `/codeo:qc` with `agy` alone, a round never passes without an independent review (choose *switch to Claude* or *stop*). With `agy & claude`, or in `plan`, `issue`, `triage`, `init` (`agy map`), and `implement` (`agy tests`), you can continue without `agy` (a failure or decline never fails `init` or `implement`).
@@ -171,7 +177,7 @@ In `/codeo:qc` with `agy` alone, a round never passes without an independent rev
 
 ## Checks from `/codeo:doctor`
 
-`/codeo:doctor` runs 20 core checks and up to 6 conditional checks. Every failure includes a detail line; here is what each check verifies and how to fix it:
+`/codeo:doctor` runs 21 core checks and up to 7 conditional checks, marking each row ✅ (passed or informational), ⚠️ (could not be verified — nothing is known to be wrong and the exit status stays 0), or ❌ (failed). Every failure includes a detail line; here is what each check verifies and how to fix it:
 
 | Check | What it checks | How to fix a failure |
 |---|---|---|
@@ -193,6 +199,7 @@ In `/codeo:qc` with `agy` alone, a round never passes without an independent rev
 | `ruleset-claims` | No active branch ruleset blocks `codeo-claim/**` or `codeo-live/**` with creation, update, deletion, force-push, or required signatures | Narrow your ruleset's `include` patterns or add `codeo-claim/**` and `codeo-live/**` to its `exclude` list. |
 | `suites` | Each suite has non-empty `build` and `test` commands whose executable is found on `PATH` | Install the missing tool or fix the command in `.codeo/config.json`. |
 | `deps` | `jq`, `git`, and `bash` 4.3+ are installed | Install or upgrade the missing tool with your package manager. |
+| `git-identity` | Git `user.name` and `user.email` are configured where commits are made | Run the printed `git config --global user.name "Your Name"` or `git config --global user.email "you@example.com"` command (omit `--global` for this repository only). |
 | `overlays` | Every `.codeo/overlays/<skill>.md` uses valid, unique `## <point>` headings for a skill that has extension points | Rename or remove invalid/duplicate headings or overlay files for skills with no extension points (`setup`, `doctor`, `meta`). |
 | `superpowers` | The `superpowers` plugin is installed | Run `claude plugin install superpowers@superpowers-marketplace` (or `install.sh`). |
 
@@ -200,7 +207,8 @@ In `/codeo:qc` with `agy` alone, a round never passes without an independent rev
 
 - **`priority-labels`** *(when `issue.priority` is `true`)* — Checks that all four `priority:` labels exist; run the creation commands printed if any are missing.
 - **`containers`** *(when container/sandbox scripts exist)* — Checks that managed scripts match the plugin's templates and that `plugin.repo` and `plugin.ref` are set. Refresh `older`, `missing`, or `edited` files with `bash <plugin>/scripts/containers.sh --force` (review diffs of edited files first). If a script is `newer`, update `plugin.ref` and your plugin instead of running `--force`.
-- **`agy`** *(informational, always `ok`, when `review.agy.command` is found or any `review.agy.*` key is set)* — Reports whether `review.agy.command` is installed, whether `agy` is signed in, and warns if `review.agy.model` is a Claude model.
-- **`wiki`** *(informational, always `ok`, when `wiki.publish` is `true`)* — Reports whether `<repo>.wiki.git` is reachable, needs a first page saved in GitHub's wiki editor, or needs `gh auth setup-git`.
+- **`agy`** *(when `review.agy.command` is found or any `review.agy.*` key is set)* — Fails (❌) only on an invalid `review.agy.*` setting in `.codeo/config.json`. Otherwise reports whether `review.agy.command` is installed, whether `agy` is signed in (✅ for `sign-in yes` or `sign-in no`, ⚠️ for `sign-in not verified`), and warns if `review.agy.model` is a Claude model.
+- **`wiki`** *(informational, always `ok`, when `wiki.publish` is `true`)* — Reports whether `<repo>.wiki.git` is reachable, needs a first page saved in GitHub's wiki editor, needs `gh auth setup-git`, or was not verified (⚠️).
 - **`tools`** *(inside a dev container when `tools` is set)* — Verifies every listed command name resolves on `PATH`; install missing tools in the Project toolchain section of `.devcontainer/Dockerfile` and rebuild, or remove them from `tools`.
-- **`image`** *(inside a non-sandbox dev container)* — Compares the image's Dockerfile hash with the clone's `.devcontainer/Dockerfile`; push Dockerfile changes and run `codeo home --rebuild` or `codeo issue <N> --container --rebuild` on the host if they differ.
+- **`image`** *(inside a non-sandbox dev container)* — Compares the image's Dockerfile hash with the clone's `.devcontainer/Dockerfile`; push Dockerfile changes and run `codeo home --rebuild` or `codeo issue <N> --container --rebuild` on the host if they differ (⚠️ if the image has no record or was built by VS Code).
+- **`host-service`** *(inside a non-sandbox dev container when `.devcontainer/scripts/home-launch.sh` and the serve directory exist)* — Pings every configured host service. ✅ when a host answers; ⚠️ (non-failing) when no host answers, none is configured, `ssh` is missing, or ping times out (40s) / cannot be bounded (falling back to manual start); ❌ when a ping is refused or `pool.conf`/`client.conf` is malformed (run `codeo serve check` on the host and repair the config).
