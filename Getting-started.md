@@ -1,4 +1,4 @@
-This guide walks through installing codeo, setting up a project, running your first workflow from issue to merged pull request, and optionally using dev containers or sandboxes.
+This guide walks through installing codeo, setting up a project, running your first workflow from issue to merged pull request, and optionally using dev containers, sandboxes, or the local merge queue.
 
 ## 1. Prerequisites
 
@@ -44,6 +44,14 @@ curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bas
 
 On a host without `claude`, `install.sh` installs the host command alone and skips the host Claude plugins (containers install their own). If `claude` is on `PATH` and any of `jq`, `git`, or `gh` is missing, the installer lists every missing tool, installs nothing, and exits 1 (you can run `--cli-only` to install just the host command). If `CODEO_HOME` is unset and `~/codeo` is a git checkout, `install.sh` stops before writing anything so you can set `CODEO_HOME` first.
 
+If another project's rendered `codeo` command is already installed at `~/.local/bin/codeo`, `install.sh` refuses to replace it (exits 1, nothing fetched or written) and tells you to run `--plugin-only` to install only the plugins, or `--replace-command` if you want to replace that command with codeo's own.
+
+If codeo is fetched from a private repository, sign in with `gh` (or set `GH_TOKEN` / `GITHUB_TOKEN`) and fetch the installer through the GitHub API:
+
+```bash
+gh api 'repos/kbajpai/codeo/contents/install.sh?ref=<tag>' -H 'Accept: application/vnd.github.raw' | bash -s -- --cli-only
+```
+
 Add `~/.local/bin` to your `PATH` if it is not already there, and restart any open Claude Code sessions so the plugins and `/codeo:` commands load. You can verify the plugins with `claude plugin list` and the host command with `codeo --version`.
 
 ### Installer options
@@ -56,9 +64,13 @@ Add `~/.local/bin` to your `PATH` if it is not already there, and restart any op
   ```bash
   curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash -s -- --cli-only
   ```
-- **Install the Claude Code plugins alone (`--plugin-only`):** Touches nothing outside Claude Code's configuration (does not look at `CODEO_HOME` or write under `~/.local`). Always use `--plugin-only` in a project that adopted codeo with its own rendered `~/.local/bin/codeo` command, because a plain run overwrites `~/.local/bin/codeo` with codeo's own:
+- **Install the Claude Code plugins alone (`--plugin-only`):** Touches nothing outside Claude Code's configuration (does not look at `CODEO_HOME` or write under `~/.local`). Use `--plugin-only` in a project that has its own rendered `~/.local/bin/codeo` command:
   ```bash
   curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash -s -- --plugin-only
+  ```
+- **Replace another project's `~/.local/bin/codeo` (`--replace-command`):** Explicitly replaces an existing non-codeo command at `~/.local/bin/codeo` with codeo's own (cannot be combined with `--plugin-only`):
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/install.sh | bash -s -- --replace-command
   ```
 - **Install for a single project (`--scope project`):** Run inside the project's git repository to write `.claude/settings.json` with a pinned release `ref`. Commit `.claude/settings.json` so teammates who open and trust the folder are offered both plugins:
   ```bash
@@ -107,7 +119,7 @@ Most projects configure `suites` first so `/codeo:implement` and `/codeo:qc` kno
 }
 ```
 
-See [[Configuration]] for all available keys, including GitHub Projects boards, priority labels, shared environments, models, dossier pruning, and CI checks.
+See [[Configuration]] for all available keys, including GitHub Projects boards, priority labels, shared environments, models, workflow clock display, the local merge queue (`gate.*`), dossier pruning, and CI checks.
 
 ### Step 3: Run `/codeo:doctor`
 
@@ -115,7 +127,7 @@ See [[Configuration]] for all available keys, including GitHub Projects boards, 
 /codeo:doctor
 ```
 
-`/codeo:doctor` runs all checks in one pass and reports every failure. On a brand-new repository, the `ruleset*` checks (and `plugin-allow` in a project that pins the plugin) are expected to fail until your base branch has branch protection / rulesets requiring pull requests, reviews, `CODEOWNERS`, required status checks (`tests` and `qc-verdict`, or your own `ci.requiredChecks`), and protected issue-branch prefixes, and `.codeo/config.json` is on the default branch. On a public repository that runs `qc-verdict` on `pull_request_target`, you also need a GitHub Actions policy allowing that event for `.github/workflows/qc-verdict.yml`, or the workflow ends in `startup_failure`. Fix what it reports (see [[Troubleshooting]]) and rerun until clean.
+`/codeo:doctor` runs all checks in one pass and reports every failure. On a brand-new repository using GitHub merge protection (`gate.mode: "github"`, the default), the `ruleset*` checks (and `plugin-allow` in a project that pins the plugin) are expected to fail until your base branch has branch protection / rulesets requiring pull requests, reviews, `CODEOWNERS`, required status checks (`tests` and `qc-verdict`, or your own `ci.requiredChecks`), and protected issue-branch prefixes, and `.codeo/config.json` is on the default branch. (When the effective gate mode is `local`, `/codeo:doctor` skips the seven `ruleset*` checks and checks your local gate setup instead.) On a public repository that runs `qc-verdict` on `pull_request_target`, you also need a GitHub Actions policy allowing that event for `.github/workflows/qc-verdict.yml`, or the workflow ends in `startup_failure`. Fix what it reports (see [[Troubleshooting]]) and rerun until clean.
 
 ### Step 4: Commit the setup
 
@@ -125,7 +137,7 @@ Commit `.codeo/` and `docs/plans/` to your base branch so everyone on the projec
 
 ## 4. Run your first workflow
 
-Each step owns one dossier file under `.codeo/<N>/` and ends with a three-part closing block (above it, the five work steps — `init`, `plan`, `implement`, `qc`, and `close` — print a wall-time performance table and a token table for that run):
+Each step owns one dossier file under `.codeo/<N>/` and ends with a three-part closing block:
 
 ```text
 ---
@@ -135,6 +147,8 @@ Each step owns one dossier file under `.codeo/<N>/` and ends with a three-part c
 1. <the exact command to run first>
 2. <the action after it>
 ```
+
+The five work steps (`init`, `plan`, `implement`, `qc`, and `close`) record their wall time and tokens on their `## Log` line. By default (`clock.chat: "summary"`), individual steps print no clock table in chat and `/codeo:close` prints the workflow summary once above its closing block (and posts the workflow total on the issue unless `clock.comment` is `off`); set `clock.chat` to `"step"` in `.codeo/config.json` if you also want a compact time table above every step's closing block (see [[Configuration]]).
 
 Run the command in step 1 to move forward. If a step is interrupted, run it again and it resumes from its dossier and GitHub.
 
@@ -188,7 +202,7 @@ codeo merges the latest base branch, builds and runs the configured test suites,
 
 On the first run, `/codeo:close` archives `.codeo/<N>/` to `.codeo/done/<N>/`, pushes it, opens the pull request, and moves the board card to **In review**.
 
-Review and merge the pull request on GitHub (codeo never merges for you), then run `/codeo:close` again (or accept its background watch where offered; background watch is not offered in a hosted web session). If review feedback, a merge conflict, or base-branch changes to graded files come up, `/codeo:close` sends the work back through `/codeo:implement` and `/codeo:qc`. Once the merge is verified, it asks whether to delete the remote branch, cleans up your leftover live-signal branches and `codeo-claim/<N>`, releases leases, moves the card to **Done**, posts the workflow total comment on the issue, and removes `.codeo/active`.
+Review and merge the pull request on GitHub (or label it for `codeo gate` if you use the local merge queue; `/codeo:close` never merges for you), then run `/codeo:close` again (or accept its background watch where offered; background watch is not offered in a hosted web session). If review feedback, a merge conflict, or base-branch changes to graded files come up, `/codeo:close` sends the work back through `/codeo:implement` and `/codeo:qc`. Once the merge is verified, it asks whether to delete the remote branch, cleans up your leftover live-signal branches and `codeo-claim/<N>`, releases leases, moves the card to **Done**, prints the workflow summary (unless `clock.chat` is `off`) and posts the workflow total comment on the issue (unless `clock.comment` is `off`), and removes `.codeo/active`.
 
 To park an unfinished workflow instead of closing it, run `/codeo:close --stash`. After a merge, run `/codeo:triage` to review any loose ends.
 
@@ -206,10 +220,12 @@ Either run `/codeo:setup --containers` in Claude Code, or run the one-command wi
 curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/scripts/codeo-init.sh | bash -s -- --env containers
 ```
 
+*(If codeo itself is private, fetch the wizard with `gh api 'repos/kbajpai/codeo/contents/scripts/codeo-init.sh?ref=main' -H 'Accept: application/vnd.github.raw' | bash -s -- --env containers`.)*
+
 Commit `.devcontainer/`, `.sbx/`, and `.codeo/` and push them to your base branch.
 
 **Four conditions to keep in mind:**
-1. **The repository must be public.** Container image builds from Git URLs, container clones, and `raw.githubusercontent.com` downloads use no credentials (the `sbx` sandbox route clones using the host's own `git`).
+1. **Private repositories work when you are signed in.** When `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token --hostname github.com` holds a valid token, `codeo` authenticates downloads through the GitHub Contents API, passes the token to `git` and container clones for that command without writing to `~/.gitconfig` or baking it into images, and builds images from a temporary host shallow clone of `.devcontainer` when Docker cannot fetch the Git URL directly. For an adopted private project, fetch the initial `codeo` command using `gh api` (below). The `sbx` sandbox route clones with the host's own `git`, so set up `gh auth setup-git` (or a git credential helper). Set `CODEO_NO_GH_AUTH=1` to ignore token sources and use public URLs.
 2. **If you also use a host home clone as a fallback, name its folder `<codename>-home`** and keep it on the base branch, or the shipped role guard treats it as `stray` and refuses home skills there. (With the home container `codeo home`, you do not need a host clone or host `claude`.)
 3. **Do not clone the project at `~/<codename>`**, because the `codeo` host command uses `~/<codename>` (`CODEO_HOME`) for its scripts and sandbox clones. Keep your clone elsewhere or set `CODEO_HOME`.
 4. **One `~/.local/bin/codeo` serves one project per machine.** To work on multiple adopted projects on one host, save each project's command under its own filename (for example `~/.local/bin/<codename>`) and omit the shell completion redirects that write the shared `codeo` completion files.
@@ -227,6 +243,16 @@ mkdir -p ~/.local/bin ~/.local/share/man/man1 ~/.local/share/bash-completion/com
   curl -fsSL -o ~/.local/share/man/man1/codeo.1 https://raw.githubusercontent.com/<owner>/<repo>/<base>/.devcontainer/codeo.1; \
   ~/.local/bin/codeo completion bash > ~/.local/share/bash-completion/completions/codeo && \
   ~/.local/bin/codeo completion zsh > ~/.local/share/zsh/site-functions/_codeo
+```
+
+For a **private adopted repository**, fetch those files through `gh api` while signed in with `gh` (and from then on `codeo update` authenticates automatically):
+
+```bash
+mkdir -p ~/.local/bin ~/.local/share/man/man1 && \
+  gh api 'repos/<owner>/<repo>/contents/.devcontainer/codeo?ref=<base>' -H 'Accept: application/vnd.github.raw' > ~/.local/bin/codeo.new && \
+  chmod +x ~/.local/bin/codeo.new && mv ~/.local/bin/codeo.new ~/.local/bin/codeo && \
+  gh api 'repos/<owner>/<repo>/contents/.devcontainer/codeo.1?ref=<base>' -H 'Accept: application/vnd.github.raw' > ~/.local/share/man/man1/codeo.1.new && \
+  mv ~/.local/share/man/man1/codeo.1.new ~/.local/share/man/man1/codeo.1
 ```
 
 Add `~/.local/bin` to your `PATH` (in `~/.zshrc`, `~/.bashrc`, or `~/.bash_profile`), open a new terminal, and verify with `codeo --version` and `man codeo`. If `man` cannot find the page, add `export MANPATH="$HOME/.local/share/man:$(manpath 2>/dev/null)"` to your shell profile. For tab completion in zsh, add `fpath=(~/.local/share/zsh/site-functions $fpath)` before `compinit` in `~/.zshrc` (bash-completion 2.8+ loads `~/.local/share/bash-completion/completions/codeo` automatically; older setups can `source` it from `~/.bashrc`). Later, run `codeo update` to refresh the command, scripts, man page, and completions (or `codeo update --check` to preview changes); downloads are verified against `SHA256SUMS` when published.
@@ -248,6 +274,8 @@ codeo rm <N>            # Remove issue #N's container
 
 `codeo go <N>` and `codeo done <N>` run in the home container by default (starting it if stopped) with no host clone and no host `claude` needed. To run them in a host clone instead, set `CODEO_HOME_CLONE` to your `<codename>-home` clone (which always takes precedence over the home container).
 
+Entering the home checkout (`codeo home`, `codeo shell home`, `codeo open home`, `codeo go`, `codeo done`, or a home skill whose overlay includes it) automatically fast-forwards its base branch to `origin/<baseBranch>` when clean and strictly behind (and refreshes the plugin in the home container if `plugin.ref` or `plugin.sha` moved). It never stashes, resets, or stops a command if it cannot sync (`CODEO_HOME_SYNC=off` turns it off). On an older clone that predates `.devcontainer/scripts/home-sync.sh`, run `git pull` on the base branch once.
+
 To use an `sbx` sandbox instead of a Docker container for issues, pass `--sandbox` (e.g., `codeo issue <N> --sandbox`, `codeo shell <N> --sandbox`) or make it your default with `codeo default sandbox`.
 
 ### Optional: Start issue containers automatically from the home container
@@ -259,6 +287,38 @@ With the optional host service, `/codeo:init` run inside the home container star
 3. Ensure `sshd` is running and reachable from containers (turn on **Remote Login** on macOS; on WSL2 run `sshd` and the container engine inside the distribution — WSL1 is not supported, and starting containers from the home container is verified on Linux and, through a pool, on macOS, not on WSL2).
 4. Run `codeo serve install` and `codeo serve check` on the host.
 5. Verify `gh auth status` works in an `ssh` login shell to the host. If `gh` stores its token in a keyring that `sshd` cannot read, run `gh auth login --insecure-storage` on the host (note that this stores the token in plain text in `gh`'s hosts file).
-6. Pull the base branch inside the home container's clone (and if upgrading an existing `.codeo/overlays/init.md` seed file, update it with the host-service section).
+6. Pull the base branch inside the home container's clone (if upgrading an existing `.codeo/overlays/init.md` seed file, update it with the host-service section; existing clones that already have `.devcontainer/scripts/home-sync.sh` fast-forward automatically on entry).
 
 To add extra hosts to a pool, install `codeo` and run `codeo update` on each host, then run `codeo serve add <name> <user>@<address>[:<port>]` from the home machine (`codeo serve hosts` lists them; `codeo serve remove <name>` removes one).
+
+---
+
+## 6. Optional: Local merge queue (`codeo gate`)
+
+If you work on a private repository (for example on GitHub Free, where Actions minutes are limited and branch rulesets are unavailable) or want to validate pull requests on your own Linux hardware before merging, `codeo gate` turns a Linux machine into a serialized local gatekeeper.
+
+For one queued pull request at a time, `codeo gate` creates a fresh trial merge with `origin/main`, runs `qc-verdict`, container template checks, `shellcheck`, and the test suite (plus optional Mac checks over SSH and an optional `agy` pull request review), re-verifies that `origin/main` and the PR head have not moved, and squash-merges the PR through `gh`. Only same-repository PRs from authors with write, maintain, or admin access are accepted.
+
+### Enable `codeo gate`
+
+- **For yourself only** (without modifying `.codeo/config.json`):
+  ```bash
+  codeo gate config set mode local
+  ```
+  Your per-user settings are saved in `${XDG_CONFIG_HOME:-$HOME/.config}/codeo/gate.json`. Switch back anytime with `codeo gate config unset mode` or `codeo gate config set mode github`.
+- **For the whole repository:** Set `"gate": { "mode": "local" }` in `.codeo/config.json` (see [[Configuration]] for `gate.macHost`, `gate.macMode`, `gate.prReview`, and `gate.queueLabel`).
+
+Check your setup with `codeo gate status` and `/codeo:doctor` (which shows a `gate` row when the effective mode is `local`).
+
+### Common `codeo gate` commands
+
+```bash
+codeo gate status                   # Show effective settings, lock holder, and queued PRs
+codeo gate run <PR#> --dry-run      # Run all checks with no GitHub writes
+codeo gate run <PR#> --no-merge     # Run checks and comment, without calling gh pr merge
+codeo gate run <PR#>                # Validate and squash-merge one PR
+codeo gate next                     # Process the oldest PR labeled ready-to-merge
+codeo gate watch                    # Poll the queue (default every 60 seconds)
+```
+
+Start with `--dry-run`, then `--no-merge`, before letting `watch` (or a systemd user timer running `codeo gate next`) merge automatically. See [[Configuration]] for all `gate.*` keys and [[Troubleshooting]] for `codeo gate` exit codes and fixes.

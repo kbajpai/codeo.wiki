@@ -1,9 +1,11 @@
-Common problems when installing codeo, running a workflow, pruning old dossiers, using containers or `agy`, publishing the wiki, or running `/codeo:doctor`, along with their fixes.
+Common problems when installing codeo, running a workflow, pruning old dossiers, using containers, `codeo gate`, or `agy`, publishing the wiki, or running `/codeo:doctor`, along with their fixes.
 
 ## Installation and plugin pin problems
 
 - **`install: bash 4.3 or later is required (found 3.2)`**
   macOS ships bash 3.2. Run `brew install bash`, put Homebrew's `bin` directory first on `PATH` (`/opt/homebrew/bin` on Apple silicon or `/usr/local/bin` on Intel), and verify `bash --version` prints 4.3 or later.
+- **`install: ~/.local/bin/codeo is not codeo's own command …`**
+  `install.sh` refuses to replace another project's rendered `codeo` command (or any non-codeo file at that path) and exits 1 without fetching or writing anything. Run `install.sh --plugin-only` to install or update only the Claude Code plugins, or run `install.sh --replace-command` if you want to replace `~/.local/bin/codeo` with codeo's own command.
 - **`install: ~/codeo is a git checkout; set CODEO_HOME …`**
   `install.sh` (without `--plugin-only`) keeps its six helper scripts in `${CODEO_HOME:-$HOME/codeo}` and refuses to write into a git checkout. Set `CODEO_HOME` to another directory (or move the checkout) and rerun.
 - **`flock: command not found` or `codeo: command not found`**
@@ -22,7 +24,9 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 - **Container image build fails or builds the wrong files**
   Check `alias` and your environment for a leftover `CODEO_CONTEXT` pointing at an old or deleted clone, and run `unset CODEO_CONTEXT`. If the build stops with a `sha256sum`/`sha512sum` mismatch, a `gh keyring: fingerprints are …` error, or a base image pull error, a pinned download in `.devcontainer/Dockerfile` did not match its pin (for example after a vendor key rotation); check network/upstream status or refresh your project's Dockerfile pins from a newer release template.
 - **`install.sh` or `codeo update` fails on `SHA256SUMS` (`could not fetch SHA256SUMS` or hash mismatch)**
-  Both `install.sh` and `codeo update` check downloaded host command files against `SHA256SUMS` and leave everything unchanged if the sums cannot be fetched (except HTTP 404 on an older release, which continues with a note) or if a file's hash does not match or is unlisted. Check your network connection and retry, or wait for a release's files and `SHA256SUMS` to match.
+  Both `install.sh` and `codeo update` check downloaded host command files against `SHA256SUMS` and leave everything unchanged if the sums cannot be fetched or if a file's hash does not match or is unlisted.
+  - **With a token set (`GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token --hostname github.com`):** Downloads go through the GitHub API, where a token without repository access also returns HTTP 404 — so a 404 for `SHA256SUMS` in a release is refused rather than continuing unverified. Check `gh auth status` and `GH_TOKEN`/`GITHUB_TOKEN` (fine-grained tokens need Contents read access on the repo). To install or update to a release before v1.1.0 (which published no `SHA256SUMS`) while signed in to `gh`, set `CODEO_NO_GH_AUTH=1` for that run so public URLs are used (private repositories will fail when `CODEO_NO_GH_AUTH=1` is set). A token rejected with HTTP 401/403 falls back to the public URL once; on a private repo, fix or unset the token.
+  - **Without a token:** HTTP 404 on an older release prints a note and continues unverified; any other error or hash mismatch stops with nothing changed. Check your network connection and retry.
 
 ---
 
@@ -37,6 +41,20 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
   - If a `<codename>-home` clone reads as `stray`, make sure `jq` is installed.
   - For `role stale:<N>` in a dev container: if the issue finished, run `/codeo:cleanup` in home; if stashed, remove the old container on the host and run `/codeo:init #<N>` in home; if live but missing its lock, run `bash .devcontainer/scripts/devcontainer-start.sh`.
   - To bypass the edit guard for a single session, start Claude Code with `CODEO_HOME_EDITS=allow` in the environment (or in `.claude/settings.local.json`).
+
+### `home: not synced:` line when entering the home checkout
+
+Entering the home checkout (`codeo home`, `codeo shell home`, `codeo open home`, `codeo go`, `codeo done`, or a home skill) tries to fast-forward its base branch to `origin/<baseBranch>` without ever stopping the command or modifying a dirty/diverged checkout:
+
+- **`uncommitted changes to tracked files`** — Commit or discard the tracked change in the home checkout (untracked files are ignored).
+- **`ahead of origin/<base>`** — Push those commits or move them onto a feature branch and reset the base branch to `origin/<base>`.
+- **`diverged from origin/<base>`** — Resolve manually (`git pull --rebase` or move local commits to a branch); codeo never merges or discards commits.
+- **`not on <base>`** — Switch back with `git switch <base>`.
+- **`origin did not answer within <n>s`** or **`could not fetch`** — Check your network/credentials, run `git fetch origin <base>` to see the error, or raise `CODEO_HOME_SYNC_TIMEOUT` (default `10`).
+- **`neither timeout nor gtimeout is installed`** — On macOS, run `brew install coreutils` (the home container already has `timeout`).
+- **`this clone has no .devcontainer/scripts/home-sync.sh`** — Run `git pull` on the base branch in that clone once; after that, codeo syncs it automatically.
+- **`plugins.sh did not finish`** — Run `bash .devcontainer/scripts/plugins.sh` inside the home container and restart any open Claude session.
+- To skip syncing for one command, prefix it with `CODEO_HOME_SYNC=off`.
 
 ### Workflow lock is missing, mismatched, stuck, or belongs to someone else
 
@@ -93,6 +111,11 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 - **Draft folder names no owner (`new-<slug>` without `.<login>`):** Rename it with `git mv new-<slug> new-<slug>.<your login>` and retry.
 - **Refused live-signal write or legacy 1-/2-segment signal:** Run as the GitHub login that owns the signal (`gh auth status`), or delete leftover legacy signals manually with `git push origin --delete <ref or branch>`.
 
+### `clock: unavailable — clock.sh: clock.<key> must be …`
+
+- **Cause:** A `clock.*` setting in `.codeo/config.json` has an invalid value (or the file is invalid JSON). The error prints in chat even when `clock.chat` is `off`.
+- **Fix:** Set `clock.chat` to `"off"`, `"summary"`, or `"step"`, `clock.comment` to `"off"` or `"summary"`, and `clock.stepTokens` to `true` or `false` (JSON boolean), or remove the invalid key (see [[Configuration]]).
+
 ### `qc-verdict` check ends in `startup_failure`
 
 - **Symptom:** On a public repository whose `qc-verdict` workflow runs on `pull_request_target`, the run ends with `startup_failure` (with no job and no log, so the check never appears on the pull request). Running `gh api repos/<owner>/<name>/actions/policies` lists no policy.
@@ -147,6 +170,26 @@ Common problems when installing codeo, running a workflow, pruning old dossiers,
 
 ---
 
+## Local merge queue (`codeo gate`) problems
+
+`codeo gate` uses specific exit codes so you can tell a PR failure from a setup or infrastructure issue:
+
+- **Exit 1 (PR failed a check or conflicted):** The queue label is removed and a failure comment is posted on the PR. Fix the failure and re-apply the label (`ready-to-merge` by default).
+- **Exit 2 (configuration, prerequisite, or refused PR):** The label is kept and no comment is posted.
+  - Merging runs (`run`, `next`, `watch`) require effective mode `local`: run `codeo gate config set mode local` (or set `gate.mode: "local"` in `.codeo/config.json`).
+  - `codeo gate` runs on Linux only and needs `flock`, `setsid --wait` (util-linux 2.24+), `git`, `gh`, `jq`, `shellcheck`, and `tar` when `gate.macMode` is not `off`.
+  - If `${XDG_CONFIG_HOME:-$HOME/.config}/codeo/gate.json` has invalid JSON or the wrong shape, edit or delete it; if one key has a bad type, run `codeo gate config unset <key>`.
+  - Closed PRs, drafts, PRs targeting another base branch, PRs from forks, and PRs by authors without write/maintain/admin permission are refused.
+- **Exit 3 (PR head or `origin/main` moved during validation):** Nothing is merged, the label is kept, and a comment notes that the PR will be re-validated on the next cycle.
+- **Exit 4 (infrastructure error — blocks PRs behind it in the queue):** The label is kept and the PR is retried every interval. Common causes:
+  - `shellcheck` is missing or its version does not match `tools/shellcheck.sh --pin` (install the exact pinned version on the gatekeeper host).
+  - A `required` Mac host is unreachable over SSH (check Remote Login, key auth with `ssh -o BatchMode=yes <host> true`, and Homebrew bash 4.3+ / `git` / `jq` on the Mac).
+  - A `required` `agy` review did not run, or `review.agy.command` is a relative path with a slash.
+  - `gh` or network failed. To unblock PRs queued behind a stuck PR, remove its queue label on GitHub by hand.
+- **Exit 75 (lock busy):** Another `codeo gate` run is already running in this clone (treated as success by systemd timers). Linux gates have no local timeout; if a test run hung, stop it by hand and the next run cleans up leftover worktrees.
+
+---
+
 ## `agy` (reviews, context map, spec tests) and wiki issues
 
 ### When `agy` does not run
@@ -177,7 +220,7 @@ In `/codeo:qc` with `agy` alone, a round never passes without an independent rev
 
 ## Checks from `/codeo:doctor`
 
-`/codeo:doctor` runs 21 core checks and up to 7 conditional checks, marking each row ✅ (passed or informational), ⚠️ (could not be verified — nothing is known to be wrong and the exit status stays 0), or ❌ (failed). Every failure includes a detail line; here is what each check verifies and how to fix it:
+`/codeo:doctor` runs 21 core checks and up to 8 conditional checks, marking each row ✅ (passed or informational), ⚠️ (could not be verified — nothing is known to be wrong and the exit status stays 0), or ❌ (failed). When the effective gate mode is `local`, all seven `ruleset*` rows report `not checked, gate.mode is local` and are skipped. Every failure includes a detail line; here is what each check verifies and how to fix it:
 
 | Check | What it checks | How to fix a failure |
 |---|---|---|
@@ -212,3 +255,4 @@ In `/codeo:qc` with `agy` alone, a round never passes without an independent rev
 - **`tools`** *(inside a dev container when `tools` is set)* — Verifies every listed command name resolves on `PATH`; install missing tools in the Project toolchain section of `.devcontainer/Dockerfile` and rebuild, or remove them from `tools`.
 - **`image`** *(inside a non-sandbox dev container)* — Compares the image's Dockerfile hash with the clone's `.devcontainer/Dockerfile`; push Dockerfile changes and run `codeo home --rebuild` or `codeo issue <N> --container --rebuild` on the host if they differ (⚠️ if the image has no record or was built by VS Code).
 - **`host-service`** *(inside a non-sandbox dev container when `.devcontainer/scripts/home-launch.sh` and the serve directory exist)* — Pings every configured host service. ✅ when a host answers; ⚠️ (non-failing) when no host answers, none is configured, `ssh` is missing, or ping times out (40s) / cannot be bounded (falling back to manual start); ❌ when a ping is refused or `pool.conf`/`client.conf` is malformed (run `codeo serve check` on the host and repair the config).
+- **`gate`** *(when the effective gate mode is `local`, or on an invalid mode / unusable user gate file)* — Verifies Linux prerequisites (`flock`, `setsid --wait` from util-linux 2.24+, `git`, `gh`, `jq`, `shellcheck` matching `tools/shellcheck.sh --pin`, and `tar` when `gate.macMode` is not `off`), warns if `timeout`/`gtimeout` is absent, and probes `gate.macHost` over SSH when `gate.macMode` is not `off` (❌ under `required` if unreachable or unset; ⚠️ under `advisory` if unreachable).

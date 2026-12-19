@@ -83,19 +83,41 @@ A project's codeo settings live in **`.codeo/config.json`**, committed to your r
 
 ---
 
-## Models, second reviewer, and CI checks
+## Models, second reviewer, local merge queue, CI checks, and clock
 
 | Key | Required? | Default | What it does |
 |---|---|---|---|
 | `models.subagent` | No | `sonnet` | Model used by workflow subagents while a workflow lock is active. |
 | `models.reviewer` | No | `opus` | Model used by the Claude code reviewer in `/codeo:qc`. |
-| `review.agy.command` | No | `agy` | Command name on `PATH` or executable path for `agy`. |
+| `review.agy.command` | No | `agy` | Command name on `PATH` or executable path for `agy`. (In `codeo gate`, a relative path containing a slash is refused.) |
 | `review.agy.model` | No | `agy`'s own default | Model name for `agy` (from `agy models`). Choose a non-Claude model for an independent review. |
 | `review.agy.effort` | No | `agy`'s own default | Effort level for `agy`: `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `review.agy.timeout` | No | `600` | Maximum seconds `agy` may run before being stopped (JSON number, not a quoted string). |
-| `review.agy.repoContext` | No | `false` | JSON boolean. When `true`, sends a copy of the committed `HEAD` tree (without `.codeo/`, `plansDir`, symlinks, or dossier-shaped files) to `agy` (and therefore to Google) after asking your explicit yes. Never used by `/codeo:wiki` or `agy tests` (`agy map` always sends the committed tree). |
+| `review.agy.repoContext` | No | `false` | JSON boolean. When `true`, sends a copy of the committed `HEAD` tree (without `.codeo/`, `plansDir`, symlinks, or dossier-shaped files) to `agy` (and therefore to Google) after asking your explicit yes. Never used by `/codeo:wiki` or `agy tests`; `agy map` and `pr` always send the committed tree. |
 | `review.agy.mapRepos` | No | `[]` | JSON list of local git repository roots (besides this one) that `agy map` exports at their committed `HEAD` (without `.codeo/`, `plansDir`, symlinks, or dossier-shaped files) and sends to Google. Never turns the role on, and no other point sends them. Each entry must be a git repository root with at least one commit (not this repository or another worktree of it), with unique directory names; at `/codeo:init`, entries must be absolute paths (relative entries are skipped). |
-| `ci.requiredChecks` | No | `["tests", "qc-verdict"]` | Status checks that `/codeo:doctor` expects on the base branch's ruleset. `qc-verdict` must be pinned to GitHub Actions (integration id `15368`), and every other required check must be pinned to an integration id. With a single collaborator, give the repository admin role a `pull_request`-mode bypass on the pull-request rule so the owner is not locked out. |
+| `gate.mode` | No | `github` | Repository default for the merge gate: `github` (GitHub rulesets and required checks decide) or `local` (enables `codeo gate` on Linux; `/codeo:doctor` checks `gate` and skips the 7 `ruleset*` checks). Can be overridden per user with `codeo gate config`. |
+| `gate.macHost` | No | None | SSH host of a stateless Mac that runs `tests/mac-check.sh` on the trial commit (cannot start with `-`). Can be overridden per user or for one run with `CODEO_GATE_MAC_HOST`. |
+| `gate.macMode` | No | `required` when a Mac host is set, else `off` | `off` (never uses the Mac), `advisory` (notes Mac failures or unreachable Mac and merges anyway), or `required` (blocks merge on Mac failure; refused if no Mac host is set). Can be overridden per user. |
+| `gate.prReview` | No | `off` | `off`, `advisory`, or `required` — whether `codeo gate` runs `agy`'s `pr` review on the trial tree. Setting `advisory` or `required` is your standing consent to send the trial tree to Google. Uses the gatekeeper checkout's own `review.agy.*` settings, never the pull request's. Can be overridden per user. |
+| `gate.queueLabel` | No | `ready-to-merge` | Repository-wide label that places a pull request into `codeo gate`'s queue (served oldest first). Cannot be overridden per user. |
+| `ci.requiredChecks` | No | `["tests", "qc-verdict"]` | Status checks that `/codeo:doctor` expects on the base branch's ruleset (when effective gate mode is `github`). `qc-verdict` must be pinned to GitHub Actions (integration id `15368`), and every other required check must be pinned to an integration id. With a single collaborator, give the repository admin role a `pull_request`-mode bypass on the pull-request rule so the owner is not locked out. |
+| `clock.chat` | No | `summary` | Controls clock tables printed in chat: `off` (none), `summary` (workflow summary printed once at `/codeo:close`, nothing per step), or `step` (compact time table printed above every work step's closing block plus summary at `/codeo:close`). Never affects `## Log` recording. |
+| `clock.comment` | No | `summary` | `summary` posts the workflow total (with per-model tokens) as a comment on the issue at `/codeo:close`; `off` posts nothing (so `clock.sh compare` without `--file` skips that issue). |
+| `clock.stepTokens` | No | `false` | JSON boolean. When `true` and `clock.chat` is `step`, prints the per-model token table below each step's compact time table. |
+
+### Per-user gate overrides (`codeo gate config`)
+
+You can override `gate.mode`, `gate.macHost`, `gate.macMode`, and `gate.prReview` on your own machine without editing `.codeo/config.json` (for example, so one engineer runs `local` mode while teammates stay in `github` mode). Settings are stored per repository (keyed by lowercase `<owner>/<name>`) in `${XDG_CONFIG_HOME:-$HOME/.config}/codeo/gate.json`:
+
+```bash
+codeo gate config set mode local
+codeo gate config set macHost mini
+codeo gate config unset mode
+codeo gate config show
+codeo gate settings --sources
+```
+
+Precedence order is `CODEO_GATE_MAC_HOST` (for `macHost` on one run) → your user file → `.codeo/config.json` → built-in default. `gate.queueLabel` stays repository-wide.
 
 ---
 
@@ -180,6 +202,10 @@ Most users never need to change these, but they are available when needed:
 | `CODEO_HOME` | `~/<codename>` | Directory where `install.sh` and the `codeo` host command store helper scripts and sandbox clones. |
 | `CODEO_HOME_CLONE` | Unset (uses home container `codeo-<owner>-home`, else current directory if home role) | Path to a `<codename>-home` host clone for `codeo go` and `codeo done`; when set, overrides the home container. |
 | `CODEO_HOME_EDITS` | Unset | Set to `allow` before starting Claude Code (or in `.claude/settings.local.json`) to turn off the edit guard in a home or stray checkout for that session. |
+| `CODEO_HOME_SYNC` | Unset | Set to `off` to skip automatic home-checkout base-branch fast-forward on entry (and silence the no-`home-sync.sh` notice). |
+| `CODEO_HOME_SYNC_TIMEOUT` | `10` | Seconds to wait for `git fetch` during automatic home-checkout sync (positive integer). |
+| `CODEO_NO_GH_AUTH` | Unset | Set to `1` to make `install.sh` and every `codeo` command ignore all GitHub token sources (`GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token`) and use public URLs (useful for pre-v1.1.0 releases without `SHA256SUMS`; private repos fail when set). |
+| `CODEO_GATE_MAC_HOST` | Unset | Overrides your user `macHost` and `gate.macHost` for one `codeo gate` run. |
 | `CODEO_HOST_RECORD` | `$HOME/.codeo-host` | Path to the host snapshot record read by `/codeo:meta` and the workflow clock. |
 | `CODEO_MACHINE` | Container volume, sandbox, web session id, or hostname | Separates live signals and lease checkout labels when two checkouts share a host or volume name. |
 | `CODEO_GITHUB_LOGIN` | Unset | Used only in hosted web sessions where `gh` cannot resolve your login via `GET /user` (treated as unverified and requires confirmation). |
