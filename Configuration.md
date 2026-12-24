@@ -33,7 +33,7 @@ Four keys are required: `schema`, `repo.owner`, `repo.name`, and `baseBranch`. N
 | `suites[].test` | none (`/codeo:doctor` requires it) | Test command run by `/codeo:qc`. |
 | `suites[].filter` | none (whole `test` command) | Command template to run a single test, with `{}` replaced by the test name. |
 | `suites[].parallel` | `false` | Set `true` to allow this suite to run in parallel with other parallel suites. |
-| `skipGlobs` | none | Globs of changed files to ignore when deciding which suites to run. |
+| `skipGlobs` | none | Globs of changed files to ignore when deciding which suites run. |
 | `tools` | none | List of bare command names (e.g. `["shellcheck", "python3"]`) that must exist inside the dev container; checked on container start and by `/codeo:doctor`. Also install them in `.devcontainer/Dockerfile`. |
 | `docsDir` | `docs` | Project documentation directory. |
 | `plansDir` | `docs/plans` | Relative path where `/codeo:plan` saves implementation plans. |
@@ -79,20 +79,32 @@ Four keys are required: `schema`, `repo.owner`, `repo.name`, and `baseBranch`. N
 
 | Key | Default | What it does |
 |---|---|---|
-| `models.subagent` | `sonnet` | Model for workflow subagents (enforced by a hook while `.codeo/active` exists). |
+| `models.subagent` | `sonnet` | Model for workflow subagents in `claude` host mode (enforced by a hook while `.codeo/active` exists). |
 | `models.reviewer` | `opus` | Model for the Claude code reviewer in `/codeo:qc` (the one subagent allowed to differ). |
-| `review.agy.command` | `agy` | Command name on `PATH` or path to the agy CLI. |
-| `review.agy.model` | agy's own | Model name for agy (from `agy models`). |
-| `review.agy.effort` | agy's own | Effort level for agy: `low`, `medium`, `high`, `xhigh`, or `max`. |
-| `review.agy.timeout` | `600` | Timeout in seconds for an agy run (positive JSON integer). |
+| `models.agy.subagent` | mapped from `models.subagent` (`flash`) | Optional `agy` subagent model tier (`flash_lite`, `flash`, `pro`, `inherit`) enforced by `hooks/subagent-model.sh` in `agy` host mode. When unset, Claude tiers map automatically (`haiku`→`flash_lite`, `sonnet`→`flash`, `opus`→`pro`). |
+| `models.agy.reviewer` | mapped from `models.reviewer` (`pro`) | Optional `agy` QC reviewer model tier (`flash_lite`, `flash`, `pro`, `inherit`) enforced by `hooks/subagent-model.sh` in `agy` host mode. |
+| `review.backend` | `agy` | Default headless backend for `scripts/review.sh`, `scripts/wiki.sh`, and `gate.prReview`: `agy` or `claude` (overridden per call with `--backend <agy\|claude>`). |
+| `review.crossEngine` | `false` | Boolean opt-in enabling cross-engine calls (`agy` from `claude` host mode, or headless `claude` from `agy` host mode) across `review.sh`, `/codeo:wiki`, and `gate.prReview`. Single-engine isolation is the default; per-session `CODEO_CROSS_ENGINE=1` (or `0` to force off) overrides this key. |
+| `review.agy.command` | `agy` | Command name on `PATH` or path to the `agy` CLI. |
+| `review.agy.model` | `agy`'s own | Model name for `agy` (from `agy models`). |
+| `review.agy.effort` | `agy`'s own | Effort level for `agy`: `low`, `medium`, `high`, `xhigh`, or `max`. |
+| `review.agy.timeout` | `600` | Timeout in seconds for an `agy` run (positive JSON integer). |
 | `review.agy.repoContext` | `false` | Boolean. When `true`, sends a copy of the committed tree at `HEAD` (without `.codeo/`, `plansDir`, symlinks, or dossier files) to Google for reviews. `map` and `pr` always send the copy; `tests` and `wiki` never do. |
 | `review.agy.mapRepos` | `[]` | Additional local git repository roots (at committed `HEAD`) sent to Google during `/codeo:init agy map`. Must be absolute paths for `/codeo:init`. |
 | `review.agy.points.<point>.model` | `review.agy.model` | Per-point model override for any of the eight points: `qc`, `plan`, `issue`, `triage`, `wiki`, `map`, `tests`, `pr`. |
 | `review.agy.points.<point>.effort` | `review.agy.effort` | Per-point effort override (`low`, `medium`, `high`, `xhigh`, `max`) for any of the eight points. |
+| `review.claude.command` | `claude` | Command name on `PATH` or absolute path for headless `claude -p` read-only reviews (relative paths with a slash are refused by `codeo gate`). |
+| `review.claude.model` | `claude`'s own | Optional model name passed as `--model` to `claude -p`. |
+| `review.claude.effort` | `claude`'s own | Optional effort passed as `--effort` (`low`, `medium`, `high`, `xhigh`, or `max`). |
+| `review.claude.timeout` | `600` | Timeout in seconds for headless `claude -p` (positive JSON integer). |
+| `review.claude.repoContext` | `false` | Boolean. Whether to export a copy of the committed tree at `HEAD` (without `.codeo/`, symlinks, or dossier-shaped files) into the scratch directory for `claude -p` (`map` and `pr` always export it; `wiki` and `tests` never do). |
+| `review.claude.mapRepos` | `[]` | Additional local git repository roots exported for `review.sh --backend claude` at the `map` point (same rules as `review.agy.mapRepos`). |
+| `review.claude.points.<point>.model` | `review.claude.model` | Per-point model override for headless `claude -p` across the eight points (`qc`, `plan`, `issue`, `triage`, `wiki`, `map`, `tests`, `pr`). |
+| `review.claude.points.<point>.effort` | `review.claude.effort` | Per-point effort override (`low`, `medium`, `high`, `xhigh`, `max`) for headless `claude -p` across the eight points. |
 | `gate.mode` | `github` | Repository default merge mode: `github` (GitHub rulesets and required checks) or `local` (`codeo gate` on a Linux gatekeeper). Overridable per user. |
 | `gate.macHost` | none | SSH host of a stateless Mac that runs `tests/mac-check.sh` on trial merges. Overridable per user or via `CODEO_GATE_MAC_HOST`. |
 | `gate.macMode` | `required` if `macHost` is set, else `off` | `off`, `advisory` (note failure/outage and merge), or `required` (block merge on Mac failure). Overridable per user. |
-| `gate.prReview` | `off` | `off`, `advisory`, or `required` for `codeo gate` running agy's `pr` review on the trial tree. Setting `advisory` or `required` is standing consent to send the trial tree to Google. Overridable per user. |
+| `gate.prReview` | `off` | `off`, `advisory`, or `required` for `codeo gate` running the `pr` review on the trial tree (uses `review.backend`, default `agy`). Setting `advisory` or `required` with `agy` is standing consent to send the trial tree to Google. Overridable per user. |
 | `gate.queueLabel` | `ready-to-merge` | Pull request label that enters a PR into `codeo gate` (repository-wide, not per-user). |
 | `ci.requiredChecks` | `["tests", "qc-verdict"]` | Status checks `/codeo:doctor` requires on the base branch's ruleset (`qc-verdict` must come from GitHub Actions integration id `15368`; every other check must be pinned to its app's integration id). |
 | `clock.chat` | `summary` | What the clock prints in chat: `off` (nothing), `summary` (workflow total once at `/codeo:close`), or `step` (compact table at every step plus the close summary). |

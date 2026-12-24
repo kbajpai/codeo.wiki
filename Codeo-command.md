@@ -1,17 +1,17 @@
 # The `codeo` host command
 
-The `codeo` command runs in a terminal on your host machine. It manages dev containers, `sbx` sandboxes, the optional host service and pool of hosts, updates, and the optional local merge queue.
+The `codeo` command runs in a terminal on your host machine. It manages dev containers, `sbx` sandboxes, the chosen agent engine (`claude` or `agy`), the optional host service and pool of hosts, updates, and the optional local merge queue.
 
 ## How `codeo` splits work with `/codeo:*` skills
 
-codeo separates **environment management on the host** from **workflow steps inside Claude Code**:
+codeo separates **environment management on the host** from **workflow steps inside Claude Code or `agy`**:
 
-- **The `codeo` command (on your host)** builds, starts, lists, attaches to, opens in VS Code, updates, and removes dev containers and sandboxes; runs the host service (`codeo serve`); and runs the local merge queue (`codeo gate`).
-- **The `/codeo:*` skills (inside Claude Code)** file and claim issues, write plans, build code, run QC, open and close pull requests, triage loose ends, check project health, and publish the wiki. See [[Skills]].
+- **The `codeo` command (on your host)** builds, starts, lists, attaches to, opens in VS Code, updates, and removes dev containers and sandboxes; saves the engine (`codeo engine`); runs the host service (`codeo serve`); and runs the local merge queue (`codeo gate`).
+- **The `/codeo:*` skills (inside Claude Code or `agy`)** file and claim issues, write plans, build code, run QC, open and close pull requests, triage loose ends, check project health, and publish the wiki. See [[Skills]].
 
 Two host commands bridge both sides:
-- **`codeo go <N>`** starts a Ready issue end-to-end: it runs `/codeo:init #<N> --approved` headless inside the home container (or home checkout) and then launches the issue's container (on a pool host if configured, else locally).
-- **`codeo done <N>`** proves the issue is completely finished (in the home container or home checkout, without running `claude`) and removes its container safely (never using `--force`).
+- **`codeo go <N>`** starts a Ready issue end-to-end: it runs `/codeo:init #<N> --approved` headless inside the home container (or home checkout under Claude Code) and then launches the issue's container (on a pool host if configured, else locally). Under `agy`, `codeo go` runs `agy --print` unattended in the home container only (on a host home checkout it stops and tells you to run `agy` there yourself or use the home container).
+- **`codeo done <N>`** proves the issue is completely finished (in the home container or home checkout, without running `claude` or `agy`) and removes its container safely (never using `--force`).
 
 ### Home role vs issue role
 
@@ -23,7 +23,7 @@ In a project set up with containers (`/codeo:setup --containers` or `codeo-init.
 | **`issue:<N>`** | Issue container (`codeo-<owner>-<N>`), sandbox (`<codename>-<N>`), or host checkout holding `.codeo/active` | `/codeo:plan`, `/codeo:implement`, `/codeo:qc`, `/codeo:close` |
 | **Standalone** | Anywhere | `/codeo:setup`, `/codeo:doctor`, `/codeo:meta` |
 
-In a `home`, `stale:?`, or `stray` checkout, the plugin's edit guard (`hooks/home-guard.sh`) also blocks direct edits to project files and non-`.codeo/` git writes so code changes go through an issue. Projects set up with plain `/codeo:setup` (no `--containers`) have no role guard and run all skills in one checkout.
+In a `home`, `stale:?`, or `stray` checkout, the plugin's edit guard (`hooks/home-guard.sh`, registered for both Claude Code and `agy`) also blocks direct edits to project files and non-`.codeo/` git writes so code changes go through an issue. Projects set up with plain `/codeo:setup` (no `--containers`) have no role guard and run all skills in one checkout.
 
 ### One `codeo` command per machine
 
@@ -33,9 +33,9 @@ Every adopted project installs its rendered `codeo` command at `~/.local/bin/cod
 
 These three names refer to different things:
 
-- **`$CODEO_HOME`** is the host directory where the `codeo` command stores its six helper scripts (`codeo-container.sh`, `codeo-sandbox.sh`, `codeo-host.sh`, `codeo-track.sh`, `codeo-serve.sh`, `codeo-pool.sh`), sandbox clones, and (unless `CODEO_SERVE_HOME` is set) host-service files (`serve.conf`, `pool.conf`). It defaults to `~/.local/share/codeo`, or an existing `~/codeo` when not a git checkout (`install.sh` uses `${CODEO_HOME:-$HOME/codeo}`, and adopted projects use `~/<codename>`). **Do not clone the project repository at `~/<codename>`** when `CODEO_HOME` is unset, or `codeo` stops with `"is a git checkout; set CODEO_HOME"`.
-- **The home container (`codeo-<owner>-home`)** is the primary home environment. Created by `codeo home`, it clones the base branch inside Docker and runs `claude` there, so your host needs neither a project clone nor a host `claude` installation.
-- **A home checkout (`<codename>-home`, e.g., `~/codeo-home`)** is a git clone on your host used as the fallback when you want to run `claude` directly on the host. Its folder must be named `<codename>-home`, on the base branch, with no workflow lock.
+- **`$CODEO_HOME`** is the host directory where the `codeo` command stores its six helper scripts (`codeo-container.sh`, `codeo-sandbox.sh`, `codeo-host.sh`, `codeo-track.sh`, `codeo-serve.sh`, `codeo-pool.sh`), its saved engine choice (`engine`), sandbox clones, and (unless `CODEO_SERVE_HOME` is set) host-service files (`serve.conf`, `pool.conf`). It defaults to `~/.local/share/codeo`, or an existing `~/codeo` when not a git checkout (`install.sh` uses `${CODEO_HOME:-$HOME/codeo}`, and adopted projects use `~/<codename>`). **Do not clone the project repository at `~/<codename>`** when `CODEO_HOME` is unset, or `codeo` stops with `"is a git checkout; set CODEO_HOME"`.
+- **The home container (`codeo-<owner>-home`)** is the primary home environment. Created by `codeo home`, it clones the base branch inside Docker and runs `claude` or `agy` there, so your host needs neither a project clone nor a host CLI installation.
+- **A home checkout (`<codename>-home`, e.g., `~/codeo-home`)** is a git clone on your host used as the fallback when you want to run `claude` or `agy` directly on the host. Its folder must be named `<codename>-home`, on the base branch, with no workflow lock.
 
 ### How `codeo go` and `codeo done` choose the home
 
@@ -52,12 +52,13 @@ Entering the home (`codeo home`, `codeo shell home`, `codeo open home`, `codeo g
 
 Run `codeo help` for a list of commands, `codeo help <command>` (or `codeo <command> --help`) for detailed usage, or `man codeo` for the manual page.
 
-### Containers and sandboxes
+### Containers, sandboxes, and engine
 
 | Command | What it does |
 |---|---|
-| `codeo home [--rebuild]` | Build the image and start the home container `codeo-<owner>-home`. `--rebuild` forces an image rebuild (from your local clone if on the base branch and `origin` matches, otherwise from the remote base branch). |
-| `codeo issue <N> [<branch>] [--container \| --sandbox] [--rebuild] [--yes] [--override "<words>"]` | Start an issue's container (`codeo-<owner>-<N>`) or `sbx` sandbox (`<codename>-<N>`). `--yes` confirms creating a second environment when an active row already exists on the issue's tracking comment. `--override "<words>"` acts on another owner's container and logs the override on the issue. |
+| `codeo engine <claude\|agy>` | Save the default agent engine (`claude` or `agy`) in `$CODEO_HOME/engine`. Overridden per run with `--engine claude\|agy` on `home`, `issue`, and `go`. Pool and service hosts do not receive your saved engine; run `codeo engine` on each host you use. |
+| `codeo home [--rebuild] [--engine claude\|agy] [--verbose]` | Build the image and start the home container `codeo-<owner>-home`. `--rebuild` forces an image rebuild (from your local clone if on the base branch and `origin` matches, otherwise from the remote base branch). `--verbose` streams raw Docker build and start output live. |
+| `codeo issue <N> [<branch>] [--container \| --sandbox] [--rebuild] [--engine claude\|agy] [--verbose] [--yes] [--override "<words>"]` | Start an issue's container (`codeo-<owner>-<N>`) or `sbx` sandbox (`<codename>-<N>`). `--yes` confirms creating a second environment when an active row already exists on the issue's tracking comment. `--override "<words>"` acts on another owner's container and logs the override on the issue. |
 | `codeo shell home` / `codeo shell <N> [--container \| --sandbox] [--override "<words>"]` | Open an interactive shell in the home container or in issue `#<N>`'s container or sandbox (finds the holding pool host automatically). |
 | `codeo open home` / `codeo open <N> [--container \| --sandbox] [--override "<words>"]` | Attach VS Code to the container at `/workspaces/<codename>-<N>` (or the home clone) in one window load, or open a sandbox in VS Code. Refuses containers held on another pool host (open them on that host). |
 | `codeo list` (or `codeo ls`) `[--verbose]` | List your home container, issue containers, and sandboxes (plus legacy unowned ones). `--verbose` adds image, freshness, resources, workspace lock, labels, and mounts. |
@@ -68,7 +69,7 @@ Run `codeo help` for a list of commands, `codeo help <command>` (or `codeo <comm
 
 | Command | What it does |
 |---|---|
-| `codeo go <N>` | Start a Ready issue: runs `/codeo:init #<N> --approved` in the home container/checkout and launches the issue's container (on a pool host if configured, else locally). Prints `container:`, `branch:`, and `host:`. |
+| `codeo go <N> [--engine claude\|agy] [--verbose]` | Start a Ready issue: runs `/codeo:init #<N> --approved` in the home container (or home checkout under Claude Code) and launches the issue's container (on a pool host if configured, else locally). Prints `container:`, `branch:`, and `host:`. `--verbose` streams raw output from the local `codeo issue` fallback. |
 | `codeo done <N>` | Prove issue `#<N>` is finished (closed issue, merged PR, deleted branch, no active dossier or leases) and remove its container with the safe `codeo rm`. |
 
 ### Host service and pool of hosts (`codeo serve`)
@@ -86,15 +87,15 @@ The optional host service lets `/codeo:init` inside the home container start iss
 
 ### Local merge queue (`codeo gate`)
 
-Turns a Linux machine (the gatekeeper) into a serialized merge queue that trial-merges one pull request at a time against `origin/main`, runs all checks (plus optional Mac tests and optional agy PR review), and squash-merges via `gh`. See [[Configuration]] for `gate.*` keys.
+Turns a Linux machine (the gatekeeper) into a serialized merge queue that trial-merges one pull request at a time against `origin/main`, runs all checks (plus optional Mac tests and optional PR review), and squash-merges via `gh`. See [[Configuration]] for `gate.*` keys.
 
 | Command | What it does |
 |---|---|
-| `codeo gate run <PR#> [--dry-run \| --no-merge]` | Validate one PR and squash-merge it. `--dry-run` makes no GitHub writes; `--no-merge` validates and posts a proof comment without merging. |
+| `codeo gate run <PR#> [--dry-run \| --no-merge]` | Validate one PR and squash-merge it. `--dry-run` makes no GitHub writes; `--no-merge` validates and posts a proof comment without merging. Shows live test progress on a terminal and plain heartbeats off-terminal. |
 | `codeo gate next` | Take the oldest eligible PR carrying `gate.queueLabel` and run it (skips refused PRs such as drafts or forks). |
 | `codeo gate watch [--interval <s>] [--once]` | Loop `next` every `<s>` seconds (default `60`). `--once` runs one cycle. Re-reads settings before each cycle and exits if effective mode leaves `local`. |
 | `codeo gate queue [<PR#>]` / `codeo gate unqueue [<PR#>]` | Add or remove `gate.queueLabel` on a PR (defaults to the current branch's PR). Needs only `gh` and `jq`, so it works on macOS and inside dev containers. |
-| `codeo gate status` | Show effective gate settings with their sources, current lock holder, and queue. |
+| `codeo gate status` | Show effective gate settings with their sources, current lock holder and active phase (`busy: PR #<N>, phase: <phase>, …`), and queue. |
 | `codeo gate settings [--sources]` | Print effective gate settings (`key=value`), optionally with where each value came from. |
 | `codeo gate config set\|unset\|get\|show` | Manage your per-user gate overrides in `$XDG_CONFIG_HOME/codeo/gate.json` (`~/.config/codeo/gate.json`). |
 
@@ -102,22 +103,24 @@ Turns a Linux machine (the gatekeeper) into a serialized merge queue that trial-
 
 | Command | What it does |
 |---|---|
-| `codeo update [--check \| --dry-run] [--version <tag>] [--cli-only] [-q \| --quiet] [--color=auto\|always\|never]` | Update `codeo`, its six helper scripts, `codeo.1`, bash/zsh completions, any installed host `codeo@codeo` plugin (unless `--cli-only`), and a clean running home checkout (unless `CODEO_HOME_SYNC=off`). Prints drift hints if the home image needs a rebuild or pool workers are behind. `--check` exits `100` if anything would update, `0` otherwise. Adopted projects follow their base branch and refuse `--version`. |
+| `codeo update [--check \| --dry-run] [--version <tag>] [--cli-only] [-q \| --quiet] [--color=auto\|always\|never]` | Update `codeo`, its six helper scripts, `codeo.1`, bash/zsh completions, any installed host `codeo` plugin in Claude Code or `agy` (unless `--cli-only`), and a clean running home checkout (unless `CODEO_HOME_SYNC=off`). Prints drift hints if the home image needs a rebuild or pool workers are behind. `--check` exits `100` if anything would update, `0` otherwise. Adopted projects follow their base branch and refuse `--version`. |
 | `codeo completion bash` / `codeo completion zsh` | Print the shell completion script for bash or zsh. |
 | `codeo --version` | Print the `codeo` command's version. |
 | `codeo help [<command>]` | Show help for `codeo` or a specific subcommand. |
 
 ## `CODEO_*` environment variables
 
-### Host command, paths, and home checkout
+### Host command, engine, paths, and home checkout
 
 | Variable | Default | What it does |
 |---|---|---|
-| `CODEO_HOME` | `~/.local/share/codeo` (or existing non-git `~/codeo`; `~/<codename>` in adopted projects) | Directory where `codeo` keeps its six helper scripts and sandbox clones. |
+| `CODEO_HOME` | `~/.local/share/codeo` (or existing non-git `~/codeo`; `~/<codename>` in adopted projects) | Directory where `codeo` keeps its six helper scripts, saved `engine` file, and sandbox clones. |
 | `CODEO_HOME_CLONE` | unset | Path to a host home checkout (`<codename>-home`). When set, `codeo go`, `codeo done`, and `codeo update` use it instead of the home container. |
 | `CODEO_HOME_SYNC` | unset | Set to `off` to skip automatic fast-forwarding of the home checkout on entry and during `codeo update`. |
 | `CODEO_HOME_SYNC_TIMEOUT` | `10` | Seconds to wait for the home-sync `git fetch` (positive integer). |
 | `CODEO_HOME_EDITS` | unset | Set to `allow` when starting Claude Code (or in `.claude/settings.local.json` `env`) to turn off the home edit guard for that session. |
+| `CODEO_HOST_MODE` | auto-detected | Override host-engine mode (`claude` or `agy`) for `install.sh`, container start/plugin scripts, `review.sh`, and subagent-model hooks. |
+| `CODEO_VERBOSE` | unset | Set to `1` (any non-empty value other than `0`) to stream raw Docker build, clone, and start output live on `codeo home`, `codeo issue`, and `codeo go`'s local container fallback. |
 | `CODEO_ROOT` | plugin registry lookup | Override the installed codeo plugin directory (must contain `scripts/lock.sh`). |
 | `CODEO_CONTEXT` | local clone on matching branch, else remote | Override the local `.devcontainer` build context directory used for Docker image builds. |
 | `CODEO_REPO_URL` | project's repository | Override the git repository URL cloned by containers/sandboxes and read for release tags (disables using a local clone as build context). |
@@ -144,8 +147,11 @@ Turns a Linux machine (the gatekeeper) into a serialized merge queue that trial-
 
 | Variable | Default | What it does |
 |---|---|---|
-| `CODEO_REVIEW_DEFAULT` | unset | Personal default review engine (`agy`, `both`, or `claude`) for `/codeo:qc`, `/codeo:plan`, `/codeo:issue`, and `/codeo:triage`. Set in your own shell, never in committed container files; still shows the manifest and waits for confirmation. Ignored by `init`, `implement`, and `wiki`. |
+| `CODEO_CROSS_ENGINE` | unset (`review.crossEngine` in config, default `false`) | Per-session opt-in (`1`) or force-off (`0`) for cross-engine calls (`agy` from Claude Code, or headless `claude` from `agy`) across `review.sh`, `/codeo:wiki`, and `gate.prReview`. Overrides `review.crossEngine`. |
+| `CODEO_REVIEW_DEFAULT` | unset | Personal default review engine (`agy`, `both`, or `claude`) for `/codeo:qc`, `/codeo:plan`, `/codeo:issue`, and `/codeo:triage`. Set in your own shell, never in committed container files; still shows the manifest and waits for confirmation. Under Claude Code without cross-engine opt-in, `agy` and `both` are ignored with the single-engine message. Ignored by `init`, `implement`, and `wiki`. |
 | `CODEO_GATE_MAC_HOST` | unset | Override `gate.macHost` (both repo and user settings) for one `codeo gate` run. |
+| `CODEO_PROGRESS` | unset | Set to `0` to suppress live terminal progress and non-terminal heartbeat output from `codeo gate`. |
+| `CODEO_GATE_HEARTBEAT` | `30` | Seconds between plain heartbeat lines during long `codeo gate` phases when stderr is not a terminal (positive integer). |
 | `CODEO_MACHINE` | volume, sandbox, web session, or hostname | Machine label distinguishing two containers or local checkouts that share a volume name or hostname for live signals and leases. |
 | `CODEO_GITHUB_LOGIN` | unset | Login fallback used only in hosted web sessions (`CLAUDE_CODE_REMOTE=true`) where `GET /user` is unavailable (treated as unverified; ignored elsewhere). |
 | `CODEO_LIVE_REFRESH_SECONDS` | `300` | Minimum seconds between live-session heartbeat pushes. |

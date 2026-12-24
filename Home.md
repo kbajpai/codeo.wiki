@@ -2,13 +2,13 @@
 
 **Take a GitHub issue to a merged pull request in six steps, with a written record of each one.**
 
-codeo is an agent-workflow plugin for Claude Code, built for engineers who work from GitHub issues. It guides a piece of work from a raw idea to a merged pull request through six structured steps — `issue`, `init`, `plan`, `implement`, `qc`, and `close` — and stores a written record (called a **dossier**) for each step under `.codeo/<N>/` in the repository. Each step reads what came before it, records what was decided, and tells you the exact command to run next.
+codeo is an agent-workflow plugin for Claude Code and `agy` (the Antigravity CLI), built for engineers who work from GitHub issues. It guides a piece of work from a raw idea to a merged pull request through six structured steps — `issue`, `init`, `plan`, `implement`, `qc`, and `close` — and stores a written record (called a **dossier**) for each step under `.codeo/<N>/` in the repository. Each step reads what came before it, records what was decided, and tells you the exact command to run next.
 
 > codeo is unrelated to SYSGO's CODEO IDE and to GoCodeo.
 
 ## Who codeo is for
 
-codeo is designed for individual engineers and teams working out of GitHub repositories with Claude Code:
+codeo is designed for individual engineers and teams working out of GitHub repositories with Claude Code or `agy`:
 
 - **One issue at a time per checkout, many in parallel across a team.** Each issue has one owner (verified at every step), and an atomic claim branch (`codeo-claim/<N>`) on `origin` stops two people from starting the same issue twice.
 - **Resumable by design.** Because every step saves its questions, decisions, and outcomes in `.codeo/<N>/` and pushes to GitHub, an interrupted session can be resumed by running the same command again.
@@ -40,14 +40,14 @@ Every step ends with a three-part closing block (**Done**, **Next goal**, **Step
 
 ## Optional features
 
-- **Dev containers and sandboxes:** Use the `codeo` host command to run a long-lived home container for project-wide steps and one isolated dev container (or `sbx` sandbox) per issue. With the optional host service (or a pool of hosts), `/codeo:init` inside the home container can start issue containers automatically. See [[Codeo-command]].
-- **Second reviewer with agy:** Ask for `agy` (the Antigravity CLI) alongside or instead of Claude at `/codeo:qc`, or for advisory reviews at `/codeo:plan`, `/codeo:issue`, and `/codeo:triage`. You can also ask for a context map (`agy map` at `/codeo:init`), blind spec tests (`agy tests` at `/codeo:implement`), or generated wiki pages (`/codeo:wiki`). See [[Skills]].
+- **Dev containers and sandboxes:** Use the `codeo` host command to run a long-lived home container for project-wide steps and one isolated dev container (or `sbx` sandbox) per issue, running on either Claude Code or `agy` (`codeo engine`). With the optional host service (or a pool of hosts), `/codeo:init` inside the home container can start issue containers automatically. See [[Codeo-command]].
+- **Second reviewer and extra roles with `agy` (or headless `claude`):** Every skill runs natively on either Claude Code or `agy`. By default, single-engine isolation is active; when you opt in (`review.crossEngine: true` in `.codeo/config.json` or `CODEO_CROSS_ENGINE=1`), you can ask for `agy` alongside or instead of Claude at `/codeo:qc`, or for advisory reviews at `/codeo:plan`, `/codeo:issue`, and `/codeo:triage` (and headless `claude -p` is also available as a read-only review backend). You can also ask for a context map (`agy map` at `/codeo:init`), blind spec tests (`agy tests` at `/codeo:implement`), or generated wiki pages (`/codeo:wiki`). See [[Skills]] and [[Configuration]].
 - **Local merge queue (`codeo gate`):** Validate and squash-merge queued pull requests one at a time on your own Linux machine (and optionally a Mac), instead of relying on GitHub Actions minutes. See [[Codeo-command]] and [[Configuration]].
 - **Workflow clock:** Tracks time across five buckets (Model, Tools, Network, Engineer, Idle) and token counts per step, printing and posting a workflow summary when `/codeo:close` finishes.
 
 ## What you need
 
-- **bash 4.3 or later**, `git`, `jq`, `gh` (GitHub CLI), and `claude` (Claude Code), plus a GitHub repository.
+- **bash 4.3 or later**, `git`, `jq`, `gh` (GitHub CLI), and `claude` (Claude Code) or `agy` (the Antigravity CLI) — one of the two is enough — plus a GitHub repository.
 - For the `codeo` host command and containers: `flock`, `curl`, `cmp`, `sha256sum` or `shasum`, and Docker with BuildKit (Docker 23 or later) — or `sbx` for per-issue sandboxes.
 - On Windows, run everything inside WSL2 as Linux.
 
