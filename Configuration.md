@@ -1,6 +1,6 @@
 # Configuration
 
-A project's shared codeo settings live in `.codeo/config.json`, committed to the repository so everyone shares them. Per-user overrides for the local merge queue live outside the repository in `$XDG_CONFIG_HOME/codeo/gate.json`, and skill customizations live in `.codeo/overlays/<skill>.md`.
+A project's shared codeo settings live in `.codeo/config.json`, committed to the repository so everyone shares them. Per-user overrides for the local merge queue live outside the repository in `$XDG_CONFIG_HOME/codeo/gate.json`, per-host opt-ins for privileged container options live in `$XDG_CONFIG_HOME/codeo/privileged.json`, and skill customizations live in `.codeo/overlays/<skill>.md`.
 
 ## `.codeo/config.json`
 
@@ -33,6 +33,9 @@ Four keys are required: `schema`, `repo.owner`, `repo.name`, and `baseBranch`. N
 | `suites[].test` | none (`/codeo:doctor` requires it) | Test command run by `/codeo:qc`. |
 | `suites[].filter` | none (whole `test` command) | Command template to run a single test, with `{}` replaced by the test name. |
 | `suites[].parallel` | `false` | Set `true` to allow this suite to run in parallel with other parallel suites. |
+| `suites[].runner` | `"host"` | Execution runner used by `codeo gate` (and filterable in `scripts/run-suites.sh`): `"host"` (runs on the Linux gatekeeper host), `"container"` (builds/reuses `.devcontainer/Dockerfile`, starts optional base-branch `container.composeFile` sidecars, and runs inside Docker), or `"macos"` (streams the trial-merge bundle over SSH to `gate.macHost` when the suite's `paths` match the PR). `/codeo:doctor` checks local `PATH` command resolution only for `"host"` suites and checks `docker` on the `gate` row only when a `"container"` suite is configured. |
+| `suites[].preflight` | none | Optional host prerequisite check command for a `"host"` suite (for example, `bash tools/shellcheck.sh --check-host`). Run from the trusted base branch by `codeo gate` (non-zero exits `4`, infrastructure, keeping the PR label) and checked by `/codeo:doctor`'s `gate` row. |
+| `suites[].cacheDirs` | none | Optional list of safe repo-relative directory paths (no leading `/`, no `..`, no `.git`/`.codeo`) persisted across PR runs on `"macos"` workers under `${XDG_CACHE_HOME:-$HOME/.cache}/codeo-gate/<repo>/<suite>/` (exposed as `CODEO_GATE_CACHE_DIR` and symlinked when absent/untracked in the fresh PR checkout without leaking git working-tree state). |
 | `skipGlobs` | none | Globs of changed files to ignore when deciding which suites run. |
 | `tools` | none | List of bare command names (e.g. `["shellcheck", "python3"]`) that must exist inside the dev container; checked on container start and by `/codeo:doctor`. Also install them in `.devcontainer/Dockerfile`. |
 | `docsDir` | `docs` | Project documentation directory. |
@@ -75,6 +78,27 @@ Four keys are required: `schema`, `repo.owner`, `repo.name`, and `baseBranch`. N
 | `environment.hooks.deployed` | none | Command printing tab-separated workload rows (`name`, `revision`, `state`, optional `declared`) for `/codeo:qc`. |
 | `hooks.onLeaseChange` | none | Top-level `hooks` key (not under `environment`). Command run after every lease change pushed to `origin` without failing the workflow. |
 
+### Container, cloud, and workspace
+
+| Key | Default | What it does |
+|---|---|---|
+| `container.memory` | `4g` | Memory cap passed to `docker run --memory` for issue containers, as a positive size string such as `"8g"` or `"4096m"`. Read only from the committed base-branch `.codeo/config.json`. |
+| `container.cpus` | unset | CPU cap passed to `docker run --cpus` for issue containers, as a positive number (e.g. `4` or `2.5`). |
+| `container.shmSize` | unset | Shared-memory size passed to `docker run --shm-size` for issue containers (e.g. `"2g"`). |
+| `container.ports` | none | Array of port mappings (`"[bind:][hostPort:]containerPort[/tcp\|udp]"`). Bare container ports bind to an ephemeral localhost port (`127.0.0.1::<port>`) so concurrent issue containers do not collide. |
+| `container.envFile` | none | Safe repo-relative path to a gitignored local env file (no leading `/` or `-`, no `..`) passed via `--env-file` when present in the host checkout. |
+| `container.cacheVolumes[].name` | *(required per cache volume)* | Cache volume slug (lowercase letters, digits, hyphens, starting with a letter, up to 31 characters); creates and shares `<codename>-cache-<name>-<owner>` across an owner's issue containers. |
+| `container.cacheVolumes[].target` | *(required per cache volume)* | Absolute container mount path for the shared dependency cache volume (not `/` or `/workspaces`). |
+| `container.dockerSocket` | `false` | **Privileged.** Mounts the host Docker socket (`/var/run/docker.sock`) with its GID for Testcontainers or builds. Read only from committed base-branch config and refused unless opted in on the host (`privileged.json` or `--allow-privileged`). |
+| `container.devices` | none | **Privileged.** Array of `/dev/...` device pass-through specs (e.g. `["/dev/kvm"]`). Requires committed base-branch config and host opt-in. |
+| `container.mounts[].source` | *(required per mount)* | **Privileged.** Host source path starting with `~/` or `/` (no `..` or `:`). Requires committed base-branch config and host opt-in; mounting `~/.config/gcloud` also requires `cloud.gcp.allowedProjects`. |
+| `container.mounts[].target` | *(required per mount)* | Absolute container mount path (not `/` or `/workspaces`). |
+| `container.mounts[].readonly` | `false` | Boolean; when `true`, mounts the host path read-only (`:ro`). |
+| `container.composeFile` | none | Safe repo-relative path to a Docker Compose file read from the committed base branch; `codeo issue` starts isolated per-issue sidecars (`docker compose -p <container> up -d`) on `<container>_default`, and `codeo rm` / `codeo done` tears them down cleanly. |
+| `cloud.gcp.allowedProjects` | none | Array of allowed GCP dev/sandbox project IDs (6–30 lowercase letters, digits, hyphens). Checked fail-closed by host launch (when mounting `~/.config/gcloud`), container start (`.devcontainer/scripts/gcp-guard.sh`), and `/codeo:doctor` (`cloud-gcp`). |
+| `workspace.runtime` | `"container"` | Default issue workspace runtime (`"container"` or `"worktree"`). Overridden per command with `--runtime container\|worktree` (or `--container` / `--worktree`) on `codeo issue` and `codeo go`. |
+| `workspace.capabilities` | none | Optional array of required pool host capability tags (lowercase letters, digits, `_`, `-`, starting with a letter, up to 24 characters; e.g. `["macos","xcode","ios"]`). Issue starts route only to pool hosts tagged with all listed capabilities (overridden by `--caps`). |
+
 ### Models, reviews, gate, CI, and clock
 
 | Key | Default | What it does |
@@ -102,7 +126,7 @@ Four keys are required: `schema`, `repo.owner`, `repo.name`, and `baseBranch`. N
 | `review.claude.points.<point>.model` | `review.claude.model` | Per-point model override for headless `claude -p` across the eight points (`qc`, `plan`, `issue`, `triage`, `wiki`, `map`, `tests`, `pr`). |
 | `review.claude.points.<point>.effort` | `review.claude.effort` | Per-point effort override (`low`, `medium`, `high`, `xhigh`, `max`) for headless `claude -p` across the eight points. |
 | `gate.mode` | `github` | Repository default merge mode: `github` (GitHub rulesets and required checks) or `local` (`codeo gate` on a Linux gatekeeper). Overridable per user. |
-| `gate.macHost` | none | SSH host of a stateless Mac that runs `tests/mac-check.sh` on trial merges. Overridable per user or via `CODEO_GATE_MAC_HOST`. |
+| `gate.macHost` | none | SSH host of a stateless Mac worker that runs matched `runner: "macos"` suites on trial merges (persisting optional `suites[].cacheDirs` under `CODEO_GATE_CACHE_DIR`). Overridable per user or via `CODEO_GATE_MAC_HOST`. |
 | `gate.macMode` | `required` if `macHost` is set, else `off` | `off`, `advisory` (note failure/outage and merge), or `required` (block merge on Mac failure). Overridable per user. |
 | `gate.prReview` | `off` | `off`, `advisory`, or `required` for `codeo gate` running the `pr` review on the trial tree (uses `review.backend`, default `agy`). Setting `advisory` or `required` with `agy` is standing consent to send the trial tree to Google. Overridable per user. |
 | `gate.queueLabel` | `ready-to-merge` | Pull request label that enters a PR into `codeo gate` (repository-wide, not per-user). |
@@ -148,6 +172,10 @@ codeo gate config unset mode
 ```
 
 Resolution order: `CODEO_GATE_MAC_HOST` (`env`, for `macHost` only) → your user file (`user`) → `.codeo/config.json` (`repo`) → built-in default (`default`). Note that `/codeo:doctor`'s seven `ruleset*` checks follow the repository's committed `gate.mode`, not your personal override.
+
+## Per-host privileged container opt-in
+
+The three privileged container options (`container.dockerSocket`, `container.devices`, and `container.mounts`) are read only from the committed base-branch `.codeo/config.json` and are refused by default until opted in on the host — either for one run with `--allow-privileged` on `codeo issue`, or persistently in `${XDG_CONFIG_HOME:-~/.config}/codeo/privileged.json` (mode `0600`, symlinks refused). Keys are lowercase `owner/name` repository slugs mapped to `true`, `{"allowAll": true}`, or specific grants such as `{"dockerSocket": true, "devices": ["/dev/kvm"], "mounts": ["~/.config/gcloud"]}`.
 
 ## Project overlays (`.codeo/overlays/<skill>.md`)
 

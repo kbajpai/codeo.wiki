@@ -126,7 +126,7 @@ These three skills are standalone, lock-free, and run outside the role guard.
 
 ### `/codeo:doctor`
 
-**What it does:** Checks every requirement codeo depends on — config syntax, schema, plugin pin and allow-list, unknown config keys, GitHub auth and scopes, board columns, branch/tag/claim rulesets, suite commands, dependencies, git identity, overlays, superpowers, and (where applicable) priority labels, Actions policy, container scripts, agy, container tools, image freshness, host service, wiki, and local gate.
+**What it does:** Checks every requirement codeo depends on — config syntax, schema, plugin pin and allow-list, unknown config keys, GitHub auth and scopes, board columns, branch/tag/claim rulesets, suite commands, dependencies, git identity, overlays, superpowers, and (where applicable) priority labels, Actions policy, container scripts, agy, container tools, image freshness, host service, wiki, local gate, container config, GCP project allowlist (`cloud-gcp`), and workspace runtime/capabilities.
 
 **When to use it:** Right after `/codeo:setup`, after updating codeo, or whenever a step fails unexpectedly. Reports every check in one table (`✅` pass/info, `⚠️` unverified, `❌` fail).
 
@@ -153,4 +153,4 @@ No key in `.codeo/config.json` turns a second reviewer on automatically for inte
 | `/codeo:wiki` | Answer **yes** at the manifest offer | Generates wiki pages from staged docs |
 | `/codeo:close`, `/codeo:cleanup`, `/codeo:setup`, `/codeo:doctor`, `/codeo:meta` | None | No `agy` review role (they still run natively on `agy` as host); passing an `agy` review cue prints one line saying so and stops |
 
-Before sending data to Google, codeo prints the exact files and byte counts in a manifest. Dossier files and anything under `.codeo/` are always refused. `scripts/review.sh` also supports a read-only headless `claude -p` backend (`review.backend: "claude"` or `--backend claude`) and an opt-in Linux read-only OS-user boundary (`--boundary a|b`, falling back cleanly to copy-only when unavailable). See [[Configuration]] for `review.*` settings and [[Troubleshooting]] if a review fails to run.
+Before sending data to Google, codeo prints the exact files and byte counts in a manifest. Dossier files and anything under `.codeo/` are always refused. `scripts/review.sh` also supports a read-only headless `claude -p` backend (`review.backend: "claude"` or `--backend claude`) and an opt-in Linux read-only OS-user boundary (`--boundary a|b`, used with profile `b` by `/codeo:implement agy tests` and profile `a` by `/codeo:qc` and `/codeo:init agy map`, falling back cleanly to copy-only when unavailable). See [[Configuration]] for `review.*` settings and [[Troubleshooting]] if a review fails to run.

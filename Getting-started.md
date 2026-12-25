@@ -45,7 +45,7 @@ Every downloaded host-command file is verified against the release's `SHA256SUMS
 |---|---|
 | `--engine claude\|agy\|both` | Chooses which CLI receives the `codeo` and `superpowers` plugins (an `agy` user who also has `claude` on `PATH` passes `--engine agy`). |
 | `--cli-only` | Installs only the `codeo` host command, helpers, man page, and completions (needs no `claude`, `agy`, `jq`, or `gh`). Ideal for a bare host that runs inside the home container. Cannot combine with `--plugin-only`, `--scope`, or `--engine`. |
-| `--plugin-only` | Installs or updates only the plugins without touching `~/.local/bin/codeo` or `$CODEO_HOME`. Always use this in an adopted project that has its own `codeo` command. |
+| `--plugin-only` | Installs or updates only the plugins without touching `~/.local/bin/codeo` or `$CODEO_HOME`. Always use this if `~/.local/bin/codeo` is another project's standalone rendered command. |
 | `--scope project` | Installs both plugins into the current project's `.claude/settings.json` (run inside the project's git repository and commit the file). Applies to Claude Code only (`agy` has no project scope). |
 | `--version vX.Y.Z` | Installs a specific release tag (also used to downgrade; releases before `v1.0.12` require `--plugin-only --version <tag>`). |
 | `--replace-command` | Replaces an existing `~/.local/bin/codeo` that belongs to another project or is a broken symlink. Without it, `install.sh` refuses to overwrite another project's command. |
@@ -79,7 +79,7 @@ man codeo
 
 ## 3. Set up a project
 
-Choose either a plain setup (working directly in your host git checkout) or a container setup (using dev containers and optional `sbx` sandboxes). Both require an existing GitHub repository with an `origin` remote and a signed-in `gh`.
+Choose either a plain setup (working directly in your host git checkout) or a container setup (using dev containers, optional `sbx` sandboxes, or worktrees). Both require an existing GitHub repository with an `origin` remote and a signed-in `gh`.
 
 ### Option A: Plain project setup (no containers)
 
@@ -97,7 +97,8 @@ Choose either a plain setup (working directly in your host git checkout) or a co
    }
    ```
 3. Run `/codeo:doctor` and fix any reported failures until it passes (see [[Troubleshooting]]). Note that a new repository has no branch rulesets yet, so the `ruleset*` checks fail until you configure them (or set `gate.mode` to `local`).
-4. Commit `.codeo/` and `docs/plans/` so everyone on the project shares the configuration.
+4. For GitHub Actions CI in an adopted repository, copy `templates/workflows/qc-verdict.yml` from the codeo plugin to `.github/workflows/qc-verdict.yml`, and use `scripts/run-suites.sh` (`--base <ref> --head <ref>`, `--runner host|container|macos`, `--suite <name>`) to run matching suites locally or in CI.
+5. Commit `.codeo/` and `docs/plans/` so everyone on the project shares the configuration.
 
 ### Option B: Adopt codeo with dev containers and sandboxes
 
@@ -107,14 +108,22 @@ From inside your project clone, run the one-command wizard:
 curl -fsSL https://raw.githubusercontent.com/kbajpai/codeo/main/scripts/codeo-init.sh | bash -s -- --env containers
 ```
 
-(If the codeo plugin is already installed, you can run `/codeo:setup --containers` instead, adding `--codename <name>` if you want a custom short name.)
+(On `agy`-only hosts the wizard skips the scope prompt because `agy` plugins are always user-scoped; pass `--engine claude|agy|both` if needed. If the codeo plugin is already installed, you can run `/codeo:setup --containers` instead, adding `--codename <name>` if you want a custom short name.)
 
 This writes:
 - `.codeo/config.json` with `codename` and a `plugin` pin (`plugin.repo`, `plugin.ref`, `plugin.sha`).
-- **Managed scripts** (`.devcontainer/codeo`, `.devcontainer/codeo-*.sh`, `.devcontainer/codeo.1`, `.sbx/codeo-sandbox.sh`, `.devcontainer/scripts/*`), which `/codeo:doctor` checks against the plugin's templates.
+- **Managed scripts** (`.devcontainer/codeo`, `.devcontainer/codeo-*.sh`, `.devcontainer/codeo-worktree.sh`, `.devcontainer/codeo.1`, `.sbx/codeo-sandbox.sh`, `.devcontainer/scripts/*`), which `/codeo:doctor` checks against the plugin's templates.
 - **Seed files** (`.devcontainer/Dockerfile`, `.devcontainer/devcontainer.json`, `.sbx/claude-image`, and `.codeo/overlays/*.md`), which are yours to edit and never overwritten.
 
-Add your project's compilers, SDKs, or CLIs inside the `# ---- Project toolchain (yours) -----` block in `.devcontainer/Dockerfile`, and list required command names in `tools` in `.codeo/config.json`. Then commit and push `.devcontainer/`, `.sbx/`, and `.codeo/` to the base branch, and install the project's own `codeo` command from that branch.
+Add your project's compilers, SDKs, or CLIs inside the `# ---- Project toolchain (yours) -----` block in `.devcontainer/Dockerfile`, and list required command names in `tools` in `.codeo/config.json`. Then commit and push `.devcontainer/`, `.sbx/`, and `.codeo/` to the base branch.
+
+To manage the project with your existing `~/.local/bin/codeo` command (including across multiple projects on one machine), register it from inside the checkout:
+
+```bash
+codeo project add
+```
+
+(If you already have a host service pool, run `codeo serve sync` to register all projects across your controller and worker pool without re-enrolling workers per repository. You can still install a standalone per-project binary under `~/.local/bin/<codename>` if you prefer.)
 
 Keep two layout rules in mind:
 - A host clone used as a **home checkout** must sit in a folder named `<codename>-home` on the base branch.
@@ -154,8 +163,8 @@ Once `/codeo:doctor` is clean, take your first issue all the way to a merged pul
    Answer the numbered questions, review the draft, and approve it. codeo creates the GitHub issue and places its card in Backlog (when a board is configured). If you have a board, run `/codeo:triage` (or move the card manually) to mark it **Ready**.
 
 2. **Start the issue (`init`)** — either:
-   - Run `codeo go <N>` on your host (starts a Ready issue headless in the home container and launches its issue container; add `--verbose` or `CODEO_VERBOSE=1` to see raw Docker output), then enter it with `codeo shell <N>` or `codeo open <N>` (VS Code); or
-   - Run `/codeo:init #<N>` inside Claude Code or `agy`. If you are using containers without the host service, run `codeo issue <N>` (or `codeo issue <N> --sandbox`) on the host and then `codeo shell <N>`.
+   - Run `codeo go <N>` on your host (starts a Ready issue headless in the home container and launches its issue container or worktree; add `--verbose` or `CODEO_VERBOSE=1` to see raw Docker output), then enter it with `codeo shell <N>` or `codeo open <N>` (VS Code); or
+   - Run `/codeo:init #<N>` inside Claude Code or `agy`. If you are using containers without the host service, run `codeo issue <N>` (or `codeo issue <N> --sandbox` / `--worktree`) on the host and then `codeo shell <N>`.
    - Note: under `agy`, `codeo go <N>` runs unattended only in the home container (not in a host home checkout). Because `/codeo:init` reads the issue body, only run `codeo go` on issues you have read.
 
 3. **Plan the work** — in the issue checkout (or same session without containers), run:
@@ -190,8 +199,8 @@ If anything stops along the way, look up the message in [[Troubleshooting]].
 
 ### Updating
 
-- **Host command + host plugins + home checkout:** Run `codeo update` (use `codeo update --check` to preview changes without writing, or `--cli-only` to skip updating host Claude Code and `agy` plugins).
-- **Plugins only (or in an adopted project):** Re-run `install.sh --plugin-only` (add `--version vX.Y.Z` for a specific tag, or `--engine claude|agy|both` to target a specific CLI).
+- **Host command + host plugins + home checkout:** Run `codeo update` (use `codeo update --check` to preview changes without writing, or `--cli-only` to skip updating host Claude Code and `agy` plugins). When a single `~/.local/bin/codeo` targets another registered project (via `--project <codename>` or from inside its checkout), `codeo update` refreshes only that project's helper scripts in its `$CODEO_HOME` without clobbering `~/.local/bin/codeo`, `codeo.1`, or shell completions.
+- **Plugins only (or in a project with a standalone `codeo` command):** Re-run `install.sh --plugin-only` (add `--version vX.Y.Z` for a specific tag, or `--engine claude|agy|both` to target a specific CLI).
 - **Claude Code scopes:** One machine holds one codeo plugin version in Claude Code. Replacing the version removes codeo from other project-scope and local-scope installs on the machine (without modifying `.claude/settings.json`) and prints the `claude plugin install codeo@codeo --scope project` (or `--scope local`) command to restore each one. Restart open Claude Code sessions afterwards.
 - **Updating under `agy`:** `install.sh` clones the release tag and installs over the existing `agy` plugin without uninstalling first, so a failed update keeps what you have. `agy` has one plugin folder (`~/.gemini/config/plugins`) with no scopes, shared across all dev containers of the same GitHub owner via the `~/.gemini` volume. Restart open `agy` sessions afterwards.
 - **Updating superpowers:** `install.sh` leaves an existing superpowers install alone. Update it with `claude plugin update superpowers@superpowers-marketplace` (Claude Code) or `agy plugin install https://github.com/obra/superpowers` (`agy`), then restart open sessions.
